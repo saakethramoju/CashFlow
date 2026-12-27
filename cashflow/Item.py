@@ -28,13 +28,19 @@ class Item(ABC):
     def evaluate(self):
         """Return the money in (+) or out (-) on each plan date."""
 
+    def summary(self):
+        """Optional sentence to print after solving."""
+
     # ---- Building blocks for evaluate() ----
 
     @property
     def due(self):
         """1 on the plan dates when this item happens, 0 on the others."""
-        mine = set(self.dates(self.plan.dates[0], self.plan.dates[-1]))
-        return np.array([float(day in mine) for day in self.plan.dates])
+        return self.on(self.dates(self.plan.dates[0], self.plan.dates[-1]))
+
+    def on(self, days):
+        """1 on the plan dates that are in days, 0 on the others."""
+        return np.array([float(day in days) for day in self.plan.dates])
 
     def choose(self):
         """An amount (zero or more) on each date, picked by the optimizer."""
@@ -43,6 +49,17 @@ class Item(ABC):
     def require(self, rule):
         """A rule the plan must obey."""
         self.plan.rules.append(rule)
+
+    def avoid(self, amount):
+        """An amount on each date to keep at zero whenever that is possible."""
+        self.plan.avoided.append(amount)
+
+    def limit_per_year(self, amount, limit, used=0):
+        """Cap the total in each calendar year. used: already used this year."""
+        years = np.array([day.year for day in self.plan.dates])
+        for year in np.unique(years):
+            room = limit - used if year == years[0] else limit
+            self.require((years == year).astype(float) @ amount <= room)
 
     def accrue(self, start, rate, change):
         """Balance on each date: start + changes + interest for the days between."""

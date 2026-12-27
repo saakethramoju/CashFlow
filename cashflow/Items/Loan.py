@@ -1,12 +1,13 @@
+import cvxpy as cp
 import numpy as np
 
 from cashflow.Item import MONTH, Item
 
 
 class Loan(Item):
-    """Never behind schedule, and free to pay extra.
+    """The required payment on every due date until it is gone, plus any extra.
 
-    After paying ahead, it may skip payments. Some lenders don't allow that.
+    Works for a credit card balance too.
     """
 
     def __init__(self, name, plan, balance, rate, payment, every=MONTH, first=None):
@@ -15,7 +16,14 @@ class Loan(Item):
     def evaluate(self):
         pay = self.choose()
         owed = self.accrue(self.balance, self.rate, -pay)
-        minimum = self.accrue(self.balance, self.rate, -self.payment * self.due)
-        self.require(owed <= np.maximum(0, minimum))
+        slowest = np.maximum(0, self.accrue(self.balance, self.rate, -self.payment * self.due))
+        self.require(owed <= slowest)
+
+        # On each due date: pay the required amount, or be paid off
+        t = np.flatnonzero(self.due)
+        paid_off = cp.Variable(len(t), boolean=True)
+        self.require(pay[t] >= self.payment * (1 - paid_off))
+        self.require(owed[t] <= cp.multiply(slowest[t], 1 - paid_off))
+
         self.worth = -owed
         return -pay

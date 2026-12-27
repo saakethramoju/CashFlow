@@ -28,26 +28,30 @@ class Optimizer:
         until = until or today + relativedelta(years=10)
         self.dates = sorted({today, until}.union(*(i.dates(today, until) for i in self.items)))
         self.days = np.array([d.days for d in np.diff(self.dates)])
-        self.rules = []
+        self.rules, self.avoided = [], []
 
         # Collect the items
         for item in self.items:
             item.flow = item.evaluate()
 
-        # Unspent cash carries over and cannot go below zero
-        self.cash = cp.Variable(len(self.dates), nonneg=True)
+        # Unspent cash carries over; short is how far it falls below zero
+        self.cash = cp.Variable(len(self.dates))
         self.short = cp.Variable(len(self.dates), nonneg=True)
-        change = sum(i.flow for i in self.items) + self.short
+        change = sum(i.flow for i in self.items)
         self.rules += [self.cash[0] == change[0],
-                       self.cash[1:] == self.cash[:-1] + change[1:]]
+                       self.cash[1:] == self.cash[:-1] + change[1:],
+                       self.cash >= -self.short]
 
-        # Maximize the method; run short only if unavoidable, as late as possible
-        penalty = np.linspace(1001, 1000, len(self.dates)) @ self.short
-        tie = 1e-4 * self.cash[-1]  # all else equal, leave money in its account
-        problem = cp.Problem(cp.Maximize(method(self) - penalty - tie), self.rules)
-        problem.solve(solver=cp.HIGHS)
-        if problem.status != cp.OPTIMAL:
-            raise RuntimeError(f"No plan found ({problem.status}). Check your Items' rules.")
+        # 1. Pay the bills, then keep the minimums, as well as the money allows
+        years = np.append(self.days, 1) / 365
+        trouble = years @ (10 * self.short + sum(self.avoided))
+        least = self._best(-trouble)
+        self.rules += [trouble <= -least + 0.001, self.short <= self.short.value + 0.001]
+
+        # 2. With what is left, maximize the method
+        # (all else equal, avoid idle cash and pointless transfers)
+        tie = 0.01 * years @ self.cash + 1e-5 * sum(cp.norm1(i.flow) for i in self.items)
+        self._best(method(self) - tie)
 
         # Replace the solved expressions with plain numbers
         def numbers(x):
@@ -61,22 +65,42 @@ class Optimizer:
         if filename:
             self.save(filename)
 
+    def _best(self, score):
+        settled = []
+        for _ in range(2):  # settle the yes/no choices first, then refine the amounts
+            problem = cp.Problem(cp.Maximize(score), self.rules + settled)
+            problem.solve(solver=cp.HIGHS)
+            if problem.status != cp.OPTIMAL:
+                raise RuntimeError(f"No plan found ({problem.status}). Check your Items' rules.")
+            settled = [v == np.round(v.value) for v in problem.variables()
+                       if v.attributes["boolean"]]
+            if not settled:
+                break
+        return problem.value
+
     def show(self):
-        table = Table(title=f"{self.name}: {self.dates[0]} to {self.dates[-1]}")
+        def money(x):
+            return f"{x:,.2f}" if abs(x) >= 0.01 else "-"
+
+        table = Table(title=f"{self.name}: {self.dates[0]} to {self.dates[-1]}",
+                      caption="+ comes in to spend or move, - goes out")
         table.add_column("Item")
-        for column in ("Next date", "Next amount", "Total", "Final balance"):
+        for column in ("Today", "Next 30 days", "Next 12 months", "Final balance"):
             table.add_column(column, justify="right")
+        passed = np.array([(day - self.dates[0]).days for day in self.dates])
         for item in self.items:
-            moves = np.flatnonzero(np.abs(item.flow) >= 0.01)
-            upcoming = (str(self.dates[moves[0]]), f"{item.flow[moves[0]]:,.2f}"
-                        ) if len(moves) else ("", "")
-            table.add_row(item.name, *upcoming, f"{item.flow.sum():,.2f}",
-                          "" if item.worth is None else f"{item.worth[-1] + 0.0:,.2f}")
-        table.add_row("Unspent cash", "", "", "", f"{self.cash[-1]:,.2f}")
-        Console().print(table)
-        if self.short.sum() > 0.01:
-            when = self.dates[int(np.argmax(self.short > 0.01))]
-            Console().print(f"[bold red]Short by ${self.short.sum():,.2f}, starting {when}")
+            table.add_row(item.name, *(money(item.flow[passed <= n].sum()) for n in (0, 30, 365)),
+                          "" if item.worth is None else money(item.worth[-1]))
+        table.add_row("Unspent cash", "", "", "", money(self.cash[-1]))
+        console = Console(highlight=False)
+        console.print(table)
+        for item in self.items:
+            if text := item.summary():
+                console.print(f"[bold]{item.name}:[/] {text}")
+        if self.short.max() > 1:
+            when = self.dates[int(np.argmax(self.short > 1))]
+            console.print(f"[bold red]Not enough money: short by up to "
+                          f"${self.short.max():,.2f}, starting {when}")
 
     def save(self, filename):
         """Excel file with one row per date: money moved, and balances."""
