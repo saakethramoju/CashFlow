@@ -75,7 +75,7 @@ from ..Items import Loan
 from .max_savings import max_savings
 
 
-def less_debt(plan, weight=0.0005):
+def less_debt(plan, weight=0.002):
     owed = -sum(cp.sum(i.worth) for i in plan.items if isinstance(i, Loan))
     return max_savings(plan) - weight * owed
 ```
