@@ -14,4 +14,4 @@ StudentLoan = Loan("Student loan", plan, balance=18_000, rate=0.068, payment=208
 CarLoan = Loan("Car loan", plan, balance=14_500, rate=0.072, payment=345, first=date(2027, 1, 10))
 Savings = SavingsAccount("Savings", plan, balance=3_000, rate=0.035)
 
-plan.solve(method=max_savings, filename="plan.csv", show=True)
+plan.solve(method=max_savings, filename="plan.xlsx", show=True)

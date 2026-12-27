@@ -1,10 +1,12 @@
 """Collects every Item's evaluate() and finds the best plan."""
-import csv
 from datetime import date
+from pathlib import Path
 
 import cvxpy as cp
 import numpy as np
 from dateutil.relativedelta import relativedelta
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font
 from rich.console import Console
 from rich.table import Table
 
@@ -57,10 +59,10 @@ class Optimizer:
         for item in self.items:
             item.flow, item.worth = numbers(item.flow), numbers(item.worth)
 
-        if filename:
-            self.save(filename)
         if show:
             self.show()
+        if filename:
+            self.save(filename)
 
     def show(self):
         table = Table(title=f"{self.name}: {self.dates[0]} to {self.dates[-1]}")
@@ -80,9 +82,25 @@ class Optimizer:
             Console().print(f"[bold red]Short by ${self.short.sum():,.2f}, starting {when}")
 
     def save(self, filename):
-        with open(filename, "w", newline="") as file:
-            out = csv.writer(file)
-            out.writerow(["date", *(i.name for i in self.items), "unspent cash"])
+        """Excel file with one row per date: money moved, and balances."""
+        book = Workbook()
+        amounts, balances = book.active, book.create_sheet("Balances")
+        amounts.title = "Amounts"
+        held = [i for i in self.items if i.worth is not None]
+        columns = {
+            amounts: {i.name: i.flow for i in self.items},
+            balances: {**{i.name: i.worth for i in held}, "Unspent cash": self.cash},
+        }
+        for sheet, data in columns.items():
+            sheet.append(["Date", *data])
             for t, day in enumerate(self.dates):
-                out.writerow([day, *(f"{i.flow[t]:.2f}" for i in self.items),
-                              f"{self.cash[t]:.2f}"])
+                sheet.append([day, *(round(float(x[t]), 2) + 0.0 for x in data.values())])
+            for row in sheet.iter_rows(min_row=2, min_col=2):
+                for cell in row:
+                    cell.number_format = "#,##0.00;[Red]-#,##0.00;-"
+            for cell in sheet[1]:
+                cell.font = Font(bold=True)
+                cell.alignment = Alignment(horizontal="right" if cell.column > 1 else "left")
+                sheet.column_dimensions[cell.column_letter].width = max(13, len(cell.value) + 2)
+            sheet.freeze_panes = "B2"
+        book.save(Path(filename).with_suffix(".xlsx"))

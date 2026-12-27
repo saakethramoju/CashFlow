@@ -9,7 +9,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-- `main.py`: your budget
+- `main.py`: your budget; `filename="plan.xlsx"` saves every date to Excel
 - `cashflow/`: the `Item` base class and the `Optimizer`
 - `cashflow/Items/`: one file per kind of Item
 
