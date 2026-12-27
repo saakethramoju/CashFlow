@@ -6,12 +6,25 @@ where each dollar goes. The structure is inspired by
 
 ```
 pip install -r requirements.txt
-python main.py
 ```
 
-- `main.py`: your budget; `filename="plan.xlsx"` saves every date to Excel
+Put your budget in `main.py`, which git ignores, and run `python main.py`:
+
+```python
+from cashflow import Optimizer, max_savings, Expense, Salary, SavingsAccount
+
+plan = Optimizer(name="My plan")
+
+Pay = Salary("Pay", plan, 2300)
+Rent = Expense("Rent", plan, 1300)
+Savings = SavingsAccount("Savings", plan, balance=3_000, rate=0.035)
+
+plan.solve(method=max_savings, filename="plan.xlsx", show=True)
+```
+
 - `cashflow/`: the `Item` base class and the `Optimizer`
 - `cashflow/Items/`: one file per kind of Item
+- `cashflow/Optimizers/`: one file per `method=` you can solve with
 
 Each run plans from today. Enter your current balances, follow the next few
 steps, and run it again when something changes. Anything due today counts as
@@ -49,6 +62,26 @@ plan date at once. Inside it you can use:
 
 `every` is the time between occurrences: `2 * WEEK`, `6 * MONTH`, or `None` for
 something that happens once. `first` is any date it happens.
+
+## Add an optimizer
+
+Create `cashflow/Optimizers/less_debt.py`. It takes the plan and returns the
+score to maximize. This one is `max_savings` with extra weight on clearing loans:
+
+```python
+import cvxpy as cp
+
+from ..Items import Loan
+from .max_savings import max_savings
+
+
+def less_debt(plan, weight=0.0005):
+    owed = -sum(cp.sum(i.worth) for i in plan.items if isinstance(i, Loan))
+    return max_savings(plan) - weight * owed
+```
+
+Then add `from .less_debt import less_debt` to `cashflow/Optimizers/__init__.py`
+and solve with `method=less_debt`. A higher weight clears loans sooner.
 
 Not financial advice. Rates are fixed for the whole plan, and real investment
 returns can be lower or negative.

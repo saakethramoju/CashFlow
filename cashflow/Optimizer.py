@@ -10,10 +10,7 @@ from openpyxl.styles import Alignment, Font
 from rich.console import Console
 from rich.table import Table
 
-
-def max_savings(plan):
-    """Everything you own minus everything you owe, on the last date."""
-    return plan.cash[-1] + sum(i.worth[-1] for i in plan.items if i.worth is not None)
+from .Optimizers import max_savings
 
 
 class Optimizer:
