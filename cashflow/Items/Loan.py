@@ -14,7 +14,8 @@ class Loan(Item):
     first: any due date
     taken: the date you will borrow it, for a loan you don't have yet
     """
-    fixed_rate = True
+    label, group = "Loan or card balance", "Debts"
+    debt = fixed_rate = True
 
     def __init__(self, name, plan, balance: Money, rate: Rate, payment: Money,
                  every: Every = MONTH, first: date = None, taken: date = None):

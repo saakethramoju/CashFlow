@@ -9,6 +9,7 @@ class Expense(Item):
     value: cost each time
     first: any date it happens
     """
+    label, group = "Bill or purchase", "Bills and purchases"
 
     def __init__(self, name, plan, value: Money, every: Every = MONTH, first: date = None):
         self.setup()

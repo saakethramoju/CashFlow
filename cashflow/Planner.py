@@ -5,30 +5,44 @@ from datetime import date, timedelta
 
 from dateutil.relativedelta import relativedelta
 
-from .Item import Every, Item
+from . import Optimizers
+from .Item import SEMIMONTHLY, Every, Item
 from .Items import *
 from .Optimizer import Optimizer
 
-
-# ---- What each kind of Item needs, read from its constructor ----
+REPEATS = {"Once": None, "Every week": relativedelta(days=7), "Every 2 weeks": relativedelta(days=14),
+           "Twice a month": SEMIMONTHLY, "Every month": relativedelta(months=1),
+           "Every 3 months": relativedelta(months=3), "Every 6 months": relativedelta(months=6),
+           "Every year": relativedelta(years=1)}
 
 LABELS = {"value": "Amount", "every": "How often", "first": "Date it happens", "rate": "Yearly rate",
           "taken": "Date you will borrow it", "tax_later": "Tax rate in retirement",
           "most": "Most of each paycheck", "contributed": "Contributed this year",
-          "limit": "Yearly limit", "pretax": "401(k) that lowers this tax", "table": "Tax table"}
+          "limit": "Yearly limit", "pretax": "Plan that lowers this tax", "table": "Tax table",
+          "salary": "Comes out of", "match": "Employer match", "payment": "Required payment"}
 
 
 def words(field):
     return LABELS.get(field) or field.replace("_", " ").capitalize()
 
+
+def short(day):
+    return f"{day:%b} {day.day}" + (f", {day.year}" if day.year != date.today().year else "")
+
+
+# ---- What each kind of Item needs, read from its constructor ----
+
 def kinds():
     """Every kind of Item, including ones you add to Items/."""
-    return {cls.__name__: cls for cls in sorted(Item.__subclasses__(), key=lambda c: c.__name__)
-            if not cls.__name__.startswith("_")}
+    return {cls.__name__: cls for cls in Item.__subclasses__() if not cls.__name__.startswith("_")}
+
+
+def label(kind):
+    return kinds()[kind].label or kind
 
 
 def fields(cls):
-    """{argument: (kind of value, default)}; the default is inspect._empty if required."""
+    """{argument: (kind of value, default)}; the default is inspect._empty if there is none."""
     arguments = list(inspect.signature(cls.__init__).parameters.values())[3:]  # self, name, plan
     return {a.name: (a.annotation, a.default) for a in arguments}
 
@@ -37,19 +51,9 @@ def is_item(kind):
     return inspect.isclass(kind) and issubclass(kind, Item)
 
 
-def to_text(value):
-    """A settings value as plain JSON."""
-    if isinstance(value, relativedelta):
-        return {k: getattr(value, k) for k in ("years", "months", "days") if getattr(value, k)}
-    return value.isoformat() if isinstance(value, date) else value
-
-
-def from_text(kind, value):
-    if value is None:
-        return None
-    if kind is Every:
-        return relativedelta(**value)
-    return date.fromisoformat(value) if kind is date else value
+def link_fields():
+    """Names of the inputs that point at another item."""
+    return {f for cls in kinds().values() for f, (kind, _) in fields(cls).items() if is_item(kind)}
 
 
 def required(field, default):
@@ -63,7 +67,36 @@ def missing(item):
             if required(f, default) and item["settings"].get(f) is None]
 
 
-# ---- Build and solve ----
+def about(cls):
+    """The general description and {input: explanation}, from the class docstring."""
+    general, notes, last = [], {}, None
+    for line in inspect.getdoc(cls).splitlines():
+        name = line.split(":")[0]
+        if ":" in line and name in fields(cls):
+            last, notes[name] = name, line.split(":", 1)[1].strip()
+        elif last and line.startswith("    "):
+            notes[last] += " " + line.strip()
+        elif line:
+            general.append(line.strip())
+    return " ".join(general), notes
+
+
+def to_text(value):
+    """A settings value in a form the database can store."""
+    if isinstance(value, relativedelta):
+        return next((name for name, every in REPEATS.items() if every == value), None)
+    if value == SEMIMONTHLY:
+        return "Twice a month"
+    return value.isoformat() if isinstance(value, date) else value
+
+
+def from_text(kind, value):
+    if kind is Every:
+        return REPEATS[value or "Once"]
+    return date.fromisoformat(value) if kind is date and value else value
+
+
+# ---- Build ----
 
 class _Reserve(Item):
     """Keeps enough in the main account today for the bills due soon.
@@ -86,17 +119,24 @@ def bills(items, days):
     start, end = date.today() + timedelta(days=1), date.today() + timedelta(days=days)
     total = 0
     for item in items.values():
-        if isinstance(item, Loan):
+        if isinstance(item, Loan) and not item.taken:
             total += min(item.balance, item.payment * len(Item.dates(item, start, end)))
         elif isinstance(item, Expense):
             total += max(0, item.value) * len(Item.dates(item, start, end))
     return total
 
 
-def build(db, name="CashFlow"):
-    """The Optimizer with every open, complete item. Returns it and {id: Item}."""
-    today, plan, made = date.today(), Optimizer(name), {}
-    rows = {item["id"]: item for item in db.items() if not missing(item)}
+def main_account(db, plan=None):
+    """The id of the account pay arrives in and bills are paid from, or None."""
+    accounts = [i["id"] for i in db.items(plan) if i["type"] == "SavingsAccount"]
+    chosen = db.setting("main")
+    return chosen if chosen in accounts else next(iter(accounts), None)
+
+
+def build(db, plan=None):
+    """An Optimizer with every open, complete item. Returns it and {id: Item}."""
+    today, optimizer, made = date.today(), Optimizer("CashFlow"), {}
+    rows = {item["id"]: item for item in db.items(plan) if not missing(item)}
     handled = db.handled(today)
 
     def make(item_id):
@@ -105,7 +145,9 @@ def build(db, name="CashFlow"):
         row, cls = rows[item_id], kinds()[rows[item_id]["type"]]
         values = {}
         for field, (kind, default) in fields(cls).items():
-            value = row["settings"].get(field, to_text(None if default is inspect._empty else default))
+            value = row["settings"].get(field)
+            if value is None and default is not inspect._empty:
+                value = to_text(default)
             values[field] = make(value) if is_item(kind) else from_text(kind, value)
             if is_item(kind) and default is inspect._empty and values[field] is None:
                 return None  # it depends on an item that is closed or incomplete
@@ -114,20 +156,20 @@ def build(db, name="CashFlow"):
         if values.get("taken") and values["taken"] < today:
             since, values["taken"] = max(since, values["taken"]), None
         if cls.fixed_rate and not values.get("taken"):  # interest since the balance was entered
-            values["balance"] *= math.exp(values["rate"] * (today - since).days / 365)
+            values["balance"] *= math.exp((values["rate"] or 0) * (today - since).days / 365)
         if "contributed" in values and db.updated(item_id, "contributed").year < today.year:
             values["contributed"] = 0
 
-        made[item_id] = cls(row["name"], plan, **values)
+        made[item_id] = cls(row["name"], optimizer, **values)
         made[item_id].skip = today if item_id in handled else None
         return made[item_id]
 
     for item_id in rows:
         make(item_id)
     items = {i: item for i, item in made.items() if item is not None}
-    if account := items.get(db.setting("main")):
-        _Reserve("Reserve", plan, account, bills(items, db.setting("reserve_days", 14)))
-    return plan, items
+    if account := items.get(main_account(db, plan)):
+        _Reserve("Reserve", optimizer, account, bills(items, db.setting("reserve_days", 14)))
+    return optimizer, items
 
 
 def scheduled(item):
@@ -142,84 +184,95 @@ def due_on(item, day):
     return due
 
 
-def short(day):
-    return f"{day:%b} {day.day}"
-
-
-def warnings(db, main):
-    """Anything that would make a plan misleading."""
-    today, found, rows = date.today(), [], db.items()
-    for row in rows:
-        if gaps := missing(row):
-            found.append(f"**{row['name']}** is left out until you fill in: {', '.join(map(words, gaps)).lower()}.")
-    if main:
-        since, (_, items) = db.updated(main, "balance"), build(db)
-        days = db.setting("reserve_days", 14)
-        kept = sum(getattr(i, "minimum", 0) for i in items.values())
-        if kept < bills(items, 30):
-            found.append(f"Your minimums add up to ${kept:,.2f}, less than a month of bills. "
-                         "Extra payments can't easily be undone if something comes up.")
-        if (soon := bills(items, days)) > sum(
-                i.balance for i in items.values() if isinstance(i, SavingsAccount)):
-            found.append(f"You have less in your accounts than the ${soon:,.2f} of bills due in the "
-                         f"next {days} days, so you need a paycheck to arrive first.")
-        passed = [f"{item.name} ({short(day)})" for item in items.values() if scheduled(item)
-                  for day in Item.dates(item, since + timedelta(days=1), today - timedelta(days=1))]
-        if passed:
-            found.append(f"These came due after you last entered your balances on {short(since)}: "
-                         f"{', '.join(passed)}. Check that your balances include them.")
-    return found
-
-
-# ---- Advice ----
-
-def next_due(item, today):
+def next_due(item):
     if not scheduled(item):
         return None
-    days = Item.dates(item, today + timedelta(days=1), today + relativedelta(years=2))
+    tomorrow = date.today() + timedelta(days=1)
+    days = Item.dates(item, tomorrow, tomorrow + relativedelta(years=2))
     return min(days) if days else None
+
+
+# ---- Solve ----
+
+def solve(db, until, plan=None, keep=False):
+    """The best plan, as plain numbers. keep: add it to the history."""
+    optimizer, items = build(db, plan)
+    main, method = main_account(db, plan), db.setting("method", "max_savings", plan)
+    optimizer.solve(method=getattr(Optimizers, method), show=False, until=until)
+    days = optimizer.dates
+    rows = advise(items, main, db.setting("reserve_days", 14))
+
+    own = sum(i.worth for i in items.values() if i.worth is not None and not i.debt) + optimizer.cash
+    owe = -sum((i.worth for i in items.values() if i.debt), 0 * optimizer.cash)
+    cash = sum(i.worth for i in items.values() if isinstance(i, SavingsAccount)) + optimizer.cash
+    interest = 0
+    for item in items.values():
+        if isinstance(item, Loan):
+            borrowed = item.balance if not item.taken or item.taken <= days[-1] else 0
+            interest += -item.flow.sum() - item.worth[-1] - borrowed
+    clear = [d for d, x in zip(days, owe) if x > 1]
+    late = [d for d, x in zip(days, optimizer.short) if x > 1]
+    return dict(
+        day=date.today(), until=until, main=main, rows=rows,
+        run=db.save_run(until.isoformat(), method, {r["id"]: r["signed"] for r in rows}) if keep else None,
+        from_pay=float(sum(i.flow[0] for i in items.values() if i.from_pay)),
+        notes=[(i.name, text) for i in items.values() if i.from_pay and (text := i.summary())],
+        warnings=warnings(db, plan, items, main), schedule=schedule(items, main),
+        totals={i.name: float((sum(x.flow for x in items.values()) - i.flow if n == main else -i.flow).sum())
+                for n, i in items.items()},
+        days=days, net=[float(x) for x in own - owe],
+        own=float(now_worth(items, False)), owe=float(now_worth(items, True)),
+        end_own=float(own[-1]), end_owe=float(owe[-1]), interest=float(interest),
+        lowest=float(cash.min()), lowest_day=days[int(cash.argmin())],
+        debt_free=days[0] if not clear else None if clear[-1] == days[-1]
+        else days[days.index(clear[-1]) + 1],
+        short=(late[0], float(optimizer.short.max())) if late else None)
+
+
+def now_worth(items, debt):
+    return sum(i.balance + getattr(i, "roth_balance", 0) for i in items.values()
+               if hasattr(i, "balance") and i.debt == debt and not getattr(i, "taken", None))
 
 
 def advise(items, main, days):
     """One row per item: what to do with it today, and why."""
-    today, rows = date.today(), []
-    account = items[main]
-
+    today, rows, account = date.today(), [], items[main]
     for item_id, item in items.items():
-        if item_id == main or isinstance(item, (Salary, Tax, Employer401k)):
+        if item_id == main or item.from_pay:
             continue
         amount = round(float(-item.flow[0]), 2)
         if abs(amount) < 1:
             amount = 0.0
-        upcoming = next_due(item, today)
-        cost = getattr(item, "payment", getattr(item, "value", 0))
+        upcoming, cost = next_due(item), getattr(item, "payment", getattr(item, "value", 0)) or 0
         due = due_on(item, today) and item.skip is None
+        rate = getattr(item, "rate", None)
+        rate = f"{rate:.2%}" if isinstance(rate, (int, float)) else ""
 
-        if isinstance(item, Loan):
-            action = "Pay" if amount else "Nothing today"
+        if item.debt:
             extra = amount - (cost if due else 0)
+            action = "Pay" if amount else ""
             why = ("Required payment" if due and extra < 1 else
-                   f"Required ${cost:,.2f} plus extra at {item.rate:.2%}" if due else
-                   f"Extra: saves {item.rate:.2%} a year" if amount else
+                   f"${cost:,.2f} required, plus extra to save {rate} interest" if due else
+                   f"Extra payment, saves {rate} interest" if amount else
+                   f"You borrow this on {short(item.taken)}" if getattr(item, "taken", None) else
                    f"${min(cost, item.balance):,.2f} due {short(upcoming)}" if upcoming else "")
-        elif isinstance(item, Expense):
-            action = "Pay" if amount > 0 else "Receive" if amount < 0 else "Nothing today"
-            why = "Due today" if amount else f"${cost:,.2f} on {short(upcoming)}" if upcoming else ""
-        else:
-            action = "Move in" if amount > 0 else "Take out" if amount < 0 else "Nothing today"
-            low = getattr(item, "minimum", 0) and item.balance < item.minimum - 1
-            rate = getattr(item, "rate", None)
-            why = ("Filling its minimum first" if amount > 0 and low else
+        elif hasattr(item, "balance"):
+            action = "Move into" if amount > 0 else "Take out of" if amount < 0 else ""
+            low = item.balance < (getattr(item, "minimum", 0) or 0) - 1
+            why = ("Fills its minimum" if amount > 0 and low else
+                   f"Best use of what is left, at {rate}" if amount > 0 and rate else
                    "Needed for bills or a better use" if amount < 0 else
-                   f"Earns {rate:.2%}" if amount and isinstance(rate, (int, float)) else "")
-        rows.append(dict(id=item_id, item=item.name, action=action, amount=abs(amount),
-                         signed=amount, why=why))
+                   "Below its minimum" if low else "")
+        else:
+            action = "Pay" if amount > 0 else "Receive from" if amount < 0 else ""
+            why = "Due today" if amount else f"${abs(cost):,.2f} on {short(upcoming)}" if upcoming else ""
+        rows.append(dict(id=item_id, item=item.name, action=action, amount=abs(amount), signed=amount, why=why))
 
     # What stays in the main account, and what it is for
     kept, soon = float(account.worth[0] + account.plan.cash[0]), bills(items, days)
-    why = [f"${soon:,.0f} of bills soon"] if soon else []
+    why = [f"${soon:,.0f} of bills in the next {days} days"] if soon else []
     why += [f"${account.minimum:,.0f} minimum"] if account.minimum else []
-    rows.insert(0, dict(id=main, item=account.name, action="Keep", amount=round(kept, 2), signed=0.0,
+    rows.insert(0, dict(id=main, item=account.name, action="Keep in", amount=round(kept, 2), signed=0.0,
                         why=" + ".join(why)))
     return rows
 
@@ -236,16 +289,67 @@ def schedule(items, main):
     return sorted(rows, key=lambda r: (r["date"], r["item"]))
 
 
-def record(db, run_id, main, fixed, actual):
-    """Save what you did: update balances, and mark today's due items as handled.
+def warnings(db, plan, items, main):
+    """Anything that would make a plan misleading."""
+    today, found = date.today(), []
+    for row in db.items(plan):
+        if gaps := missing(row):
+            found.append(f"**{row['name']}** is left out until you fill in: "
+                         f"{', '.join(map(words, gaps)).lower()}.")
+        elif row["id"] not in items:
+            found.append(f"**{row['name']}** is left out because an item it depends on is.")
+    days, since = db.setting("reserve_days", 14), db.updated(main, "balance")
+    kept = sum(getattr(i, "minimum", 0) or 0 for i in items.values())
+    if kept < bills(items, 30):
+        found.append(f"Your minimums add up to ${kept:,.2f}, less than a month of bills. "
+                     "Extra payments can't easily be undone if something comes up.")
+    soon = bills(items, days)
+    if soon > sum(i.balance for i in items.values() if isinstance(i, SavingsAccount)):
+        found.append(f"You have less in your accounts than the ${soon:,.2f} of bills due in the "
+                     f"next {days} days, so you need a paycheck to arrive first.")
+    passed = [f"{item.name} ({short(day)})" for item in items.values() if scheduled(item)
+              for day in Item.dates(item, since + timedelta(days=1), today - timedelta(days=1))]
+    if passed and plan is None:
+        found.append(f"These came due after you last entered your balances on {short(since)}: "
+                     f"{', '.join(passed)}. Check that your balances include them.")
+    return found
 
-    fixed: money from pay less taxes today    actual: {item_id: amount you put in}
+
+def record(db, result, actual):
+    """Save what you did in your real plan: update balances, and mark today's due items as handled.
+
+    actual: {item_id: amount you put in}
     """
-    today, (_, items) = date.today(), build(db)
+    today, main, (_, items) = date.today(), result["main"], build(db)
     changes = {i: new for i, amount in actual.items() if amount and (new := items[i].after(amount))}
-    out = sum(actual.values())
-    changes[main] = items[main].after(fixed - out)
+    changes[main] = items[main].after(result["from_pay"] - sum(actual.values()))
     db.update(changes)
-    db.save_actual(run_id, actual)
-    due = {i for i, item in items.items() if due_on(item, today)}
-    db.handle(db.handled(today) | due, today)
+    db.save_actual(result["run"], actual)
+    db.handle(db.handled(today) | {i for i, item in items.items() if due_on(item, today)}, today)
+
+
+# ---- History ----
+
+def history(db):
+    """[(time, item name, what, value, owed?)] for every number ever saved in your real plan."""
+    items = {i["id"]: i for i in db.items(closed=True)}
+    return [dict(time=h["time"], id=h["item_id"], item=items[h["item_id"]]["name"], field=h["field"],
+                 value=h["value"], debt=kinds()[items[h["item_id"]]["type"]].debt)
+            for h in db.query("SELECT * FROM history ORDER BY time, rowid") if h["item_id"] in items]
+
+
+def worth_history(db):
+    """What you owned and owed each time a balance changed."""
+    latest, closed, points = {}, set(), {}
+    future = {i["id"]: i["settings"].get("taken") or "" for i in db.items(closed=True)}
+    for h in history(db):
+        if h["field"] == "closed":
+            (closed.add if h["value"] else closed.discard)(h["id"])
+        elif h["field"] in ("balance", "roth_balance") and future.get(h["id"], "") <= h["time"][:10]:
+            latest[h["id"], h["field"]] = (h["value"], h["debt"])
+        else:
+            continue
+        totals = [sum(v for (i, _), (v, debt) in latest.items() if debt == side and i not in closed)
+                  for side in (False, True)]
+        points[h["time"][:10]] = dict(zip(("You own", "You owe"), totals))
+    return points

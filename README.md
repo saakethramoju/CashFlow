@@ -11,22 +11,38 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-It opens in your browser and runs only on your computer.
+It opens in your browser and runs only on your computer. The first time, choose the
+folder where your data is kept.
 
-1. **Items:** add your checking account, income, bills, loans, and savings.
-2. **Today:** check your balances and press **Optimize now**. Do it any day you like.
+1. **Items:** add your checking account, income, bills, debts, and savings, one at a
+   time or from an Excel file (in **Settings**).
+2. **Plan:** choose how far ahead to plan, then press **Optimize now**. It lists what
+   to pay, move, and keep today. Do it any day you like.
 3. Save what you actually did, and your balances and history update.
+
+## What-ifs
+
+A what-if is a copy of your plan that you can change freely: add, edit, or leave out
+any item, or pick a different goal. Make as many as you like, and **Compare** shows
+them side by side over any length of time.
+
+A what-if stores only what you changed, so it keeps up with your real balances. If you
+go through with one, **Make real** applies it to your real plan.
 
 ## Your data stays private
 
-This repo holds only code. Everything you enter is saved in `~/.cashflow/cashflow.db`,
-outside the repo. To keep it elsewhere, set the `CASHFLOW_DATA` environment variable
-to another folder. **Settings** can download and load a backup.
+This repo holds only code. Everything you enter is saved in one file, `cashflow.db`,
+in the folder you chose. Nothing is sent anywhere.
+
+- Every balance, rate, and amount you save is kept with its date, along with what each
+  plan advised and what you did. **History** charts it and exports it to Excel.
+- **Settings** shows the folder, moves you to another one, and saves backup copies.
+- The only thing kept outside the folder is its location, in `~/.cashflow/location.txt`.
 
 ## How it decides
 
 1. Pay everything due, and keep enough for the bills due in the next 14 days
-   without counting on paychecks that haven't arrived.
+   (adjustable) without counting on paychecks that haven't arrived.
 2. Fill the minimum balances you set.
 3. Put what is left wherever it leaves you with the most.
 
@@ -46,6 +62,7 @@ class Gift(Item):
 
     value: the amount
     """
+    label, group = "Gift", "Income and taxes"
 
     def __init__(self, name, plan, value: Money, every: Every = None, first: date = None):
         self.setup()
@@ -56,6 +73,7 @@ class Gift(Item):
 
 - The labels (`Money`, `Rate`, `Every`, `date`, or another Item) tell the app which
   box to show. The docstring becomes its help text.
+- `label` is its name in the app, and `group` is the section it is listed under.
 - `self.setup()` stores the arguments and adds the Item to the plan. Always call it.
 - `evaluate()` returns the money in (+) or out (-) on every plan date at once.
 
@@ -103,10 +121,13 @@ plan.solve(method=max_savings, filename="plan.xlsx", show=True)
 
 ## Limits
 
-- Tax tables are for 2027 and cover federal, Social Security, Medicare, and
-  California. Use a flat rate for other states. Update `TaxTables.py` yearly.
+- The built-in tax tables are for 2027 and cover US federal, Social Security, Medicare,
+  and California. For anything else, type the brackets, such as `0: 10%; 12000: 12%`,
+  or one rate, such as `0: 5%`. Update `TaxTables.py` yearly.
+- Amounts are shown in dollars.
 - Pay and costs don't grow, and expected investment returns are treated as certain.
   Real returns can be lower or negative, so enter cautious ones.
+- Something you buy counts as money spent. Its value afterward isn't included.
 - It never moves money. You make every payment and transfer yourself.
 
 Not financial advice.

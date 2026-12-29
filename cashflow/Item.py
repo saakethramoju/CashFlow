@@ -14,7 +14,17 @@ MONTH, YEAR = relativedelta(months=1), relativedelta(years=1)
 # Labels for constructor arguments, so the app knows which kind of box to show
 Money = NewType("Money", float)
 Rate = NewType("Rate", float)    # yearly, 0.05 means 5%
-Every = relativedelta | None
+Brackets = NewType("Brackets", str)  # "0: 10%; 12000: 12%"
+SEMIMONTHLY = "twice a month"
+Every = relativedelta | str | None
+
+
+def per_year(every):
+    """About how many times a year something happens."""
+    if every in (None, SEMIMONTHLY):
+        return 24 if every else 1
+    day = date(2027, 1, 1)
+    return round(365.25 / (day + every - day).days)
 
 
 class Item(ABC):
@@ -22,7 +32,12 @@ class Item(ABC):
     first = None  # any date it happens, past or future (None = today)
     worth = None  # set in evaluate() if it holds money (+) or debt (-)
     skip = None   # a date that has already been handled
-    fixed_rate = False  # True if the balance surely grows at its rate
+
+    # For the app
+    label, group = None, "Other"  # what to call it, and where to list it
+    debt = False                  # True if the balance is owed
+    fixed_rate = False            # True if the balance surely grows at its rate
+    from_pay = False              # True if it is part of a paycheck
 
     def setup(self):
         """Store the constructor's arguments on self and join the plan."""
@@ -108,10 +123,27 @@ class Item(ABC):
     def dates(self, start, end):
         """When this item happens, from start to end."""
         first, found, n = self.first or start, [], 0
-        while (day := first + n * (self.every or DAY)) <= end:
+        while (day := self._occurrence(first, n)) <= end:
             if day >= start and day != self.skip:
                 found.append(day)
             if self.every is None:
                 break
             n += 1
         return found
+
+    def _occurrence(self, first, n):
+        if self.every is None:
+            return first
+        if self.every != SEMIMONTHLY:
+            return first + n * self.every
+        # 15th and last day, 1st and 15th, or any two days about 15 apart
+        day = first.day
+        if day == 15 or day >= 28:
+            low, high = 15, 31
+        elif day < 15:
+            low, high = day, day + (14 if day == 1 else 15)
+        else:
+            low, high = day - 15, day
+        half = n + (day != low)
+        month = first.replace(day=1) + (half // 2) * MONTH
+        return month + relativedelta(day=high if half % 2 else low)

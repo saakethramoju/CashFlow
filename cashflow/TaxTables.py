@@ -1,4 +1,6 @@
-"""Tax withheld from pay in 2027. Update these once a year.
+"""Built-in tax tables for pay in 2027. Update these once a year.
+
+Anyone elsewhere can type their own brackets in the app instead.
 
 name: (brackets, deduction, credit), all yearly. Brackets are (income where the rate starts, rate).
 Sources: IRS IR-2026-133, SSA, California EDD 2027 Method B and rates page.
@@ -18,3 +20,15 @@ TAX_TABLES = {
          (1_000_000, 0.1463)], 5_900, 173.80),
     "California SDI 2027": ([(0, 0.014)], 0, 0),
 }
+
+
+def read_brackets(text):
+    """Turn "0: 10%; 12000: 12%" into [(0, 0.10), (12000, 0.12)]."""
+    steps = []
+    for part in filter(None, (p.strip() for p in (text or "").replace("\n", ";").split(";"))):
+        try:
+            start, rate = part.split(":")
+            steps.append((float(start.replace(",", "").replace("$", "")), float(rate.strip(" %")) / 100))
+        except ValueError:
+            raise ValueError(f'I can\'t read "{part}". Write brackets like 0: 2%; 10000: 4%') from None
+    return sorted(steps)

@@ -8,6 +8,7 @@ class SavingsAccount(Item):
     minimum: filled first if the balance starts below it, then kept
     priority: when several are below their minimums, higher numbers fill first
     """
+    label, group = "Checking or savings", "Accounts"
     fixed_rate = True
 
     def __init__(self, name, plan, balance: Money, rate: Rate = 0, minimum: Money = 0,

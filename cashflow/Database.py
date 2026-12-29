@@ -1,39 +1,63 @@
-"""Your private data, in a SQLite file outside this repo.
+"""Your private data: one SQLite file in the folder you choose.
 
-Default location: ~/.cashflow/cashflow.db
-Set the CASHFLOW_DATA environment variable to keep it in another folder.
+items     your real items (plan_id empty), plus items that exist only in a what-if
+changes   what a what-if changes about your real items
+history   every number you save, with the time. Nothing here is ever overwritten
+runs      each time you optimized your real plan
+advice    what each run told you to do, and what you said you did
 """
 import json
-import os
 import sqlite3
 from contextlib import closing
 from datetime import date, datetime
-from pathlib import Path
+
+from .Location import FILE
 
 TABLES = """
+CREATE TABLE IF NOT EXISTS plans (id INTEGER PRIMARY KEY, name TEXT, created TEXT);
 CREATE TABLE IF NOT EXISTS items (
-    id INTEGER PRIMARY KEY, name TEXT UNIQUE, type TEXT, settings TEXT, closed INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS history (
-    time TEXT, item_id INTEGER, field TEXT, value REAL);
-CREATE TABLE IF NOT EXISTS runs (
-    id INTEGER PRIMARY KEY, time TEXT, until TEXT, method TEXT);
-CREATE TABLE IF NOT EXISTS advice (
-    run_id INTEGER, item_id INTEGER, amount REAL, actual REAL);
-CREATE TABLE IF NOT EXISTS handled (
-    item_id INTEGER, date TEXT, UNIQUE (item_id, date));
-CREATE TABLE IF NOT EXISTS settings (
-    key TEXT PRIMARY KEY, value TEXT);
+    id INTEGER PRIMARY KEY, name TEXT, type TEXT, settings TEXT, closed INTEGER DEFAULT 0,
+    plan_id INTEGER);
+CREATE TABLE IF NOT EXISTS changes (
+    plan_id INTEGER, item_id INTEGER, settings TEXT, closed INTEGER, UNIQUE (plan_id, item_id));
+CREATE TABLE IF NOT EXISTS history (time TEXT, item_id INTEGER, field TEXT, value REAL);
+CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY, time TEXT, until TEXT, method TEXT);
+CREATE TABLE IF NOT EXISTS advice (run_id INTEGER, item_id INTEGER, amount REAL, actual REAL);
+CREATE TABLE IF NOT EXISTS handled (item_id INTEGER, date TEXT, UNIQUE (item_id, date));
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 """
 
 
+def now():
+    return datetime.now().isoformat(timespec="seconds")
+
+
 class Database:
-    def __init__(self):
-        folder = Path(os.environ.get("CASHFLOW_DATA") or Path.home() / ".cashflow").expanduser()
-        folder.mkdir(parents=True, exist_ok=True)
-        self.path = folder / "cashflow.db"
+    def __init__(self, folder):
+        self.path = folder / FILE
+        self._upgrade()
         with closing(sqlite3.connect(self.path)) as connection:
             connection.executescript(TABLES)
         self.path.chmod(0o600)  # only your user account can read it
+
+    def _upgrade(self):
+        """Bring a file from the first version of the app up to date."""
+        columns = [c["name"] for c in self.query("PRAGMA table_info(items)")]
+        if columns and "plan_id" not in columns:
+            with closing(sqlite3.connect(self.path)) as connection:
+                connection.executescript(
+                    "BEGIN; ALTER TABLE items RENAME TO old_items;" + TABLES +
+                    "INSERT INTO items SELECT id, name, type, settings, closed, NULL FROM old_items;"
+                    "UPDATE items SET type = 'Investment' WHERE type = 'RothIRA';"
+                    "DROP TABLE old_items; COMMIT;")
+            repeats = {"days7": "Every week", "days14": "Every 2 weeks", "months1": "Every month",
+                       "months3": "Every 3 months", "months6": "Every 6 months", "years1": "Every year"}
+            for row in self.query("SELECT id, settings FROM items"):
+                settings = json.loads(row["settings"])
+                if "every" in settings:
+                    old = "".join(f"{k}{v}" for k, v in (settings["every"] or {}).items())
+                    settings["every"] = repeats.get(old, "Once")
+                    self.write(("UPDATE items SET settings = ? WHERE id = ?", json.dumps(settings), row["id"]))
 
     def query(self, sql, *values):
         with closing(sqlite3.connect(self.path)) as connection:
@@ -41,51 +65,140 @@ class Database:
             return [dict(row) for row in connection.execute(sql, values)]
 
     def write(self, *steps):
-        """Run (sql, values) steps together: all of them happen, or none."""
+        """Run (sql, *values) steps together: all of them happen, or none."""
         with closing(sqlite3.connect(self.path)) as connection, connection:
-            return [connection.execute(sql, values).lastrowid for sql, values in steps]
+            return [connection.execute(sql, values).lastrowid for sql, *values in steps]
 
-    # ---- Items ----
+    def copy(self):
+        """The whole file, as bytes."""
+        with closing(sqlite3.connect(self.path)) as connection:
+            return connection.serialize()
 
-    def items(self, closed=False):
-        rows = self.query("SELECT * FROM items WHERE closed <= ? ORDER BY id", int(closed))
-        return [{**row, "settings": json.loads(row["settings"])} for row in rows]
+    # ---- Items. plan is None for your real plan, or the id of a what-if ----
 
-    def save_item(self, name, kind, settings, item_id=None):
+    def items(self, plan=None, closed=False):
+        rows = self.query("SELECT * FROM items WHERE plan_id IS NULL OR plan_id = ? ORDER BY id", plan)
+        changes = {c["item_id"]: c for c in self.query("SELECT * FROM changes WHERE plan_id = ?", plan)}
+        for row in rows:
+            row["settings"] = json.loads(row["settings"])
+            row["status"] = "new" if row["plan_id"] else ""
+            if change := changes.get(row["id"]):
+                row["settings"] |= json.loads(change["settings"])
+                row["closed"] = change["closed"]
+                row["status"] = "changed"
+        return [row for row in rows if closed or not row["closed"]]
+
+    def item(self, item_id, plan=None):
+        return next(i for i in self.items(plan, closed=True) if i["id"] == item_id)
+
+    def save_item(self, name, kind, settings, item_id=None, plan=None):
+        if any(i["name"].lower() == name.lower() and i["id"] != item_id
+               for i in self.items(plan, closed=True)):
+            raise ValueError(f"There is already an item named {name}.")
         text = json.dumps(settings)
         if item_id is None:
-            item_id, = self.write(("INSERT INTO items (name, type, settings) VALUES (?, ?, ?)",
-                                   (name, kind, text)))
+            item_id, = self.write(("INSERT INTO items (name, type, settings, plan_id) VALUES (?, ?, ?, ?)",
+                                   name, kind, text, plan))
+        elif plan is None or self.item(item_id, plan)["plan_id"]:
+            self.write(("UPDATE items SET name = ?, settings = ? WHERE id = ?", name, text, item_id))
         else:
-            self.write(("UPDATE items SET name = ?, settings = ? WHERE id = ?",
-                        (name, text, item_id)))
-        self.write(*self._log(item_id, settings))
+            self._change(plan, item_id, settings, self.item(item_id, plan)["closed"])
+        if plan is None:
+            self.write(*self._log(item_id, settings))
         return item_id
 
+    def close_item(self, item_id, closed=True, plan=None):
+        item = self.item(item_id, plan)
+        if plan is None or item["plan_id"]:
+            self.write(("UPDATE items SET closed = ? WHERE id = ?", int(closed), item_id))
+            if plan is None:
+                self.write(*self._log(item_id, {"closed": int(closed)}))
+        else:
+            self._change(plan, item_id, item["settings"], int(closed))
+
+    def delete_item(self, item_id):
+        self.write(*[(f"DELETE FROM {table} WHERE {column} = ?", item_id) for table, column in (
+            ("items", "id"), ("changes", "item_id"), ("history", "item_id"),
+            ("advice", "item_id"), ("handled", "item_id"))])
+
     def update(self, changes):
-        """changes: {item_id: {field: value}}. Every number is added to the history."""
+        """Your real plan. changes: {item_id: {field: value}}."""
         settings = {item["id"]: item["settings"] for item in self.items()}
         steps = []
         for item_id, new in changes.items():
             steps.append(("UPDATE items SET settings = ? WHERE id = ?",
-                          (json.dumps({**settings[item_id], **new}), item_id)))
+                          json.dumps(settings[item_id] | new), item_id))
             steps += self._log(item_id, new)
         self.write(*steps)
 
-    def close_item(self, item_id, closed=True):
-        self.write(("UPDATE items SET closed = ? WHERE id = ?", (int(closed), item_id)))
-
     def _log(self, item_id, settings):
-        now = datetime.now().isoformat(timespec="seconds")
-        return [("INSERT INTO history VALUES (?, ?, ?, ?)", (now, item_id, field, value))
-                for field, value in settings.items()
-                if isinstance(value, (int, float)) and not isinstance(value, bool)]
+        time = now()
+        return [("INSERT INTO history VALUES (?, ?, ?, ?)", time, item_id, field, value)
+                for field, value in settings.items() if isinstance(value, (int, float))]
 
     def updated(self, item_id, field):
         """The date a number was last entered."""
         row, = self.query("SELECT MAX(time) AS time FROM history WHERE item_id = ? AND field = ?",
                           item_id, field)
         return datetime.fromisoformat(row["time"]).date() if row["time"] else date.today()
+
+    # ---- What-ifs: only their differences from your real plan are stored ----
+
+    def plans(self):
+        return self.query("SELECT * FROM plans ORDER BY id")
+
+    def _change(self, plan, item_id, settings, closed):
+        real = self.item(item_id)
+        different = {k: v for k, v in settings.items() if v != real["settings"].get(k)}
+        self.write(("DELETE FROM changes WHERE plan_id = ? AND item_id = ?", plan, item_id))
+        if different or closed != real["closed"]:
+            self.write(("INSERT INTO changes VALUES (?, ?, ?, ?)",
+                        plan, item_id, json.dumps(different), closed))
+
+    def undo_change(self, plan, item_id):
+        self.write(("DELETE FROM changes WHERE plan_id = ? AND item_id = ?", plan, item_id))
+
+    def add_plan(self, name, like=None):
+        """A new what-if, starting from your real plan or from another what-if."""
+        if any(p["name"].lower() == name.lower() for p in self.plans()):
+            raise ValueError(f"There is already a what-if named {name}.")
+        plan, = self.write(("INSERT INTO plans (name, created) VALUES (?, ?)", name, now()))
+        if like is not None:
+            own = [i for i in self.items(like, closed=True) if i["plan_id"]]
+            ids = {i["id"]: self.write(("INSERT INTO items (name, type, settings, closed, plan_id) "
+                                        "VALUES (?, ?, ?, ?, ?)", i["name"], i["type"], "{}",
+                                        i["closed"], plan))[0] for i in own}
+
+            def relink(settings):  # point copies at each other, not at the originals
+                from .Planner import link_fields
+                return {k: ids.get(v, v) if k in link_fields() else v for k, v in settings.items()}
+            self.write(*[("UPDATE items SET settings = ? WHERE id = ?",
+                          json.dumps(relink(i["settings"])), ids[i["id"]]) for i in own],
+                       *[("INSERT INTO changes VALUES (?, ?, ?, ?)", plan, c["item_id"],
+                          json.dumps(relink(json.loads(c["settings"]))), c["closed"])
+                         for c in self.query("SELECT * FROM changes WHERE plan_id = ?", like)])
+            for key in ("horizon", "method"):
+                if (value := self.setting(key, plan=like)) is not None:
+                    self.save_setting(key, value, plan)
+        return plan
+
+    def delete_plan(self, plan):
+        self.write(("DELETE FROM plans WHERE id = ?", plan), ("DELETE FROM items WHERE plan_id = ?", plan),
+                   ("DELETE FROM changes WHERE plan_id = ?", plan),
+                   ("DELETE FROM settings WHERE key IN (?, ?)", f"horizon:{plan}", f"method:{plan}"))
+
+    def make_real(self, plan):
+        """Turn a what-if into your real plan."""
+        steps = []
+        for item in self.items(plan, closed=True):
+            if item["status"]:
+                steps.append(("UPDATE items SET settings = ?, closed = ?, plan_id = NULL WHERE id = ?",
+                              json.dumps(item["settings"]), item["closed"], item["id"]))
+                old = {} if item["status"] == "new" else self.item(item["id"])["settings"]
+                steps += self._log(item["id"], {k: v for k, v in item["settings"].items()
+                                                if v != old.get(k)} | {"closed": item["closed"]})
+        self.write(*steps)
+        self.delete_plan(plan)
 
     # ---- Things already handled, so a plan doesn't count them again ----
 
@@ -94,47 +207,30 @@ class Database:
                 self.query("SELECT item_id FROM handled WHERE date = ?", day.isoformat())}
 
     def handle(self, item_ids, day):
-        self.write(("DELETE FROM handled WHERE date = ?", (day.isoformat(),)),
-                   *[("INSERT INTO handled VALUES (?, ?)", (i, day.isoformat())) for i in item_ids])
+        self.write(("DELETE FROM handled WHERE date = ?", day.isoformat()),
+                   *[("INSERT INTO handled VALUES (?, ?)", i, day.isoformat()) for i in item_ids])
 
-    # ---- Plans ----
+    # ---- Past plans ----
 
     def save_run(self, until, method, amounts):
         run_id, = self.write(("INSERT INTO runs (time, until, method) VALUES (?, ?, ?)",
-                              (datetime.now().isoformat(timespec="seconds"), until, method)))
+                              now(), until, method))
         self.write(*[("INSERT INTO advice (run_id, item_id, amount) VALUES (?, ?, ?)",
-                      (run_id, item_id, amount)) for item_id, amount in amounts.items()])
+                      run_id, item_id, amount) for item_id, amount in amounts.items()])
         return run_id
 
     def save_actual(self, run_id, amounts):
         self.write(*[("UPDATE advice SET actual = ? WHERE run_id = ? AND item_id = ?",
-                      (amount, run_id, item_id)) for item_id, amount in amounts.items()])
+                      amount, run_id, item_id) for item_id, amount in amounts.items()])
 
-    # ---- Settings and backup ----
+    # ---- Settings. A what-if uses the real plan's unless it has its own ----
 
-    def setting(self, key, default=None):
-        rows = self.query("SELECT value FROM settings WHERE key = ?", key)
-        return json.loads(rows[0]["value"]) if rows else default
+    def setting(self, key, default=None, plan=None):
+        for name in ([f"{key}:{plan}"] if plan else []) + [key]:
+            if rows := self.query("SELECT value FROM settings WHERE key = ?", name):
+                return json.loads(rows[0]["value"])
+        return default
 
-    def save_setting(self, key, value):
-        self.write(("INSERT OR REPLACE INTO settings VALUES (?, ?)", (key, json.dumps(value))))
-
-    NAMES = ("items", "history", "runs", "advice", "handled", "settings")
-
-    def export(self):
-        return json.dumps({name: self.query(f"SELECT * FROM {name}") for name in self.NAMES}, indent=1)
-
-    def restore(self, text):
-        """Replace everything with a backup made by export()."""
-        data = json.loads(text)
-        if not isinstance(data, dict) or "items" not in data:
-            raise ValueError("This is not a CashFlow backup.")
-        steps = []
-        for name in self.NAMES:
-            steps.append((f"DELETE FROM {name}", ()))
-            columns = [c["name"] for c in self.query(f"PRAGMA table_info({name})")]
-            for row in data.get(name, []):
-                marks = ", ".join("?" * len(columns))
-                steps.append((f"INSERT INTO {name} VALUES ({marks})",
-                              tuple(row.get(c) for c in columns)))
-        self.write(*steps)
+    def save_setting(self, key, value, plan=None):
+        self.write(("INSERT OR REPLACE INTO settings VALUES (?, ?)",
+                    f"{key}:{plan}" if plan else key, json.dumps(value)))
