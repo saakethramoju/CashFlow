@@ -73,7 +73,7 @@ def excel(db):
 def folder(db):
     st.header("Where your data is kept")
     st.write("Your items, what-ifs, and history are in one file on this computer. The code never "
-             "includes them, and nothing is sent anywhere.")
+             "includes them, and nothing is sent anywhere unless you turn on a plugin that says so.")
     st.code(str(db.path), language=None)
     st.download_button("Save a backup copy", db.copy(), "cashflow.db", icon=":material/save:",
                        help="To use a backup, put it in a folder by itself and choose that folder below.")

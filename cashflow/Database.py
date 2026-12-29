@@ -5,6 +5,8 @@ changes   what a what-if changes about your real items
 history   every number you save, with the time. Nothing here is ever overwritten
 runs      each time you optimized your real plan
 advice    what each run told you to do, and what you said you did
+accounts  outside accounts that plugins found, and the item each one matches
+transactions, rates   what plugins brought in
 """
 import json
 import sqlite3
@@ -25,6 +27,12 @@ CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY, time TEXT, until TEXT, 
 CREATE TABLE IF NOT EXISTS advice (run_id INTEGER, item_id INTEGER, amount REAL, actual REAL);
 CREATE TABLE IF NOT EXISTS handled (item_id INTEGER, date TEXT, UNIQUE (item_id, date));
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS accounts (
+    id INTEGER PRIMARY KEY, source TEXT, key TEXT, name TEXT, facts TEXT, time TEXT,
+    item_id INTEGER, used INTEGER DEFAULT 0, UNIQUE (source, key));
+CREATE TABLE IF NOT EXISTS transactions (
+    account_id INTEGER, key TEXT, date TEXT, amount REAL, name TEXT, UNIQUE (account_id, key));
+CREATE TABLE IF NOT EXISTS rates (name TEXT, date TEXT, value REAL, UNIQUE (name, date));
 """
 
 
@@ -119,22 +127,25 @@ class Database:
     def delete_item(self, item_id):
         self.write(*[(f"DELETE FROM {table} WHERE {column} = ?", item_id) for table, column in (
             ("items", "id"), ("changes", "item_id"), ("history", "item_id"),
-            ("advice", "item_id"), ("handled", "item_id"))])
+            ("advice", "item_id"), ("handled", "item_id"))],
+                   ("UPDATE accounts SET item_id = NULL WHERE item_id = ?", item_id))
 
-    def update(self, changes):
-        """Your real plan. changes: {item_id: {field: value}}."""
+    def update(self, changes, time=None):
+        """Your real plan. changes: {item_id: {field: value}}. time: when they were true, if not now."""
         settings = {item["id"]: item["settings"] for item in self.items()}
         steps = []
         for item_id, new in changes.items():
             steps.append(("UPDATE items SET settings = ? WHERE id = ?",
                           json.dumps(settings[item_id] | new), item_id))
-            steps += self._log(item_id, new)
+            steps += self._log(item_id, new, time)
         self.write(*steps)
 
-    def _log(self, item_id, settings):
-        time = now()
-        return [("INSERT INTO history VALUES (?, ?, ?, ?)", time, item_id, field, value)
-                for field, value in settings.items() if isinstance(value, (int, float))]
+    def _log(self, item_id, settings, time=None):
+        steps = [("INSERT INTO history VALUES (?, ?, ?, ?)", time or now(), item_id, field, value)
+                 for field, value in settings.items() if isinstance(value, (int, float))]
+        if "balance" in settings:  # newer than anything a plugin found earlier
+            steps.append(("UPDATE accounts SET used = 1 WHERE item_id = ?", item_id))
+        return steps
 
     def updated(self, item_id, field):
         """The date a number was last entered."""
@@ -222,6 +233,45 @@ class Database:
     def save_actual(self, run_id, amounts):
         self.write(*[("UPDATE advice SET actual = ? WHERE run_id = ? AND item_id = ?",
                       amount, run_id, item_id) for item_id, amount in amounts.items()])
+
+    # ---- What plugins bring in ----
+
+    def accounts(self):
+        rows = self.query("SELECT * FROM accounts ORDER BY source, name")
+        return [row | {"facts": json.loads(row["facts"])} for row in rows]
+
+    def save_account(self, source, key, name, facts, time=None):
+        """Add an outside account, or update it. Returns its id.
+
+        facts: whether it is a debt, plus any of balance, rate, payment, first, and the kind of item it suits
+        """
+        old = self.query("SELECT * FROM accounts WHERE source = ? AND key = ?", source, key)
+        if not old:
+            return self.write(("INSERT INTO accounts (source, key, name, facts, time) VALUES (?, ?, ?, ?, ?)",
+                               source, key, name, json.dumps(facts), time or now()))[0]
+        if (time or now()) >= old[0]["time"]:
+            self.write(("UPDATE accounts SET name = ?, facts = ?, time = ?, used = 0 WHERE id = ?", name,
+                        json.dumps(json.loads(old[0]["facts"]) | facts), time or now(), old[0]["id"]))
+        return old[0]["id"]
+
+    def link_account(self, account_id, item_id):
+        self.write(("UPDATE accounts SET item_id = ?, used = 0 WHERE id = ?", item_id, account_id))
+
+    def delete_account(self, account_id):
+        self.write(("DELETE FROM accounts WHERE id = ?", account_id),
+                   ("DELETE FROM transactions WHERE account_id = ?", account_id))
+
+    def save_transactions(self, account_id, rows):
+        """rows: [(key, date, amount, name)], + for money into the account. Returns how many are new."""
+        count = "SELECT COUNT(*) AS n FROM transactions"
+        before = self.query(count)[0]["n"]
+        self.write(*[("INSERT OR REPLACE INTO transactions VALUES (?, ?, ?, ?, ?)", account_id, *row)
+                     for row in rows])
+        return self.query(count)[0]["n"] - before
+
+    def save_rates(self, rows):
+        """rows: [(name, date, value)]."""
+        self.write(*[("INSERT OR REPLACE INTO rates VALUES (?, ?, ?)", *row) for row in rows])
 
     # ---- Settings. A what-if uses the real plan's unless it has its own ----
 

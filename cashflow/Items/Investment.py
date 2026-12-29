@@ -9,6 +9,7 @@ class Investment(Item):
     contributed: already put in this calendar year
     """
     label, group = "Investment or IRA", "Investments"
+    risky = True
 
     def __init__(self, name, plan, balance: Money, rate: Rate, limit: Money = None,
                  contributed: Money = 0):

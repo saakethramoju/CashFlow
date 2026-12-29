@@ -9,6 +9,7 @@ from . import Optimizers
 from .Item import SEMIMONTHLY, Every, Item
 from .Items import *
 from .Optimizer import Optimizer
+from .Plugin import active
 
 REPEATS = {"Once": None, "Every week": relativedelta(days=7), "Every 2 weeks": relativedelta(days=14),
            "Twice a month": SEMIMONTHLY, "Every month": relativedelta(months=1),
@@ -19,7 +20,9 @@ LABELS = {"value": "Amount", "every": "How often", "first": "Date it happens", "
           "taken": "Date you will borrow it", "tax_later": "Tax rate in retirement",
           "most": "Most of each paycheck", "contributed": "Contributed this year",
           "limit": "Yearly limit", "pretax": "Plan that lowers this tax", "table": "Tax table",
-          "salary": "Comes out of", "match": "Employer match", "payment": "Required payment"}
+          "client_id": "Client ID", "practice": "Use practice banks", "series": "Series to follow",
+          "follows": "How closely your rates follow", "worse": "Bad market, points below",
+          "better": "Good market, points above", "salary": "Comes out of", "match": "Employer match", "payment": "Required payment"}
 
 
 def words(field):
@@ -43,8 +46,8 @@ def label(kind):
 
 def fields(cls):
     """{argument: (kind of value, default)}; the default is inspect._empty if there is none."""
-    arguments = list(inspect.signature(cls.__init__).parameters.values())[3:]  # self, name, plan
-    return {a.name: (a.annotation, a.default) for a in arguments}
+    return {a.name: (a.annotation, a.default) for a in inspect.signature(cls.__init__).parameters.values()
+            if a.name not in ("self", "name", "plan", "db")}
 
 
 def is_item(kind):
@@ -169,6 +172,8 @@ def build(db, plan=None):
     items = {i: item for i, item in made.items() if item is not None}
     if account := items.get(main_account(db, plan)):
         _Reserve("Reserve", optimizer, account, bills(items, db.setting("reserve_days", 14)))
+    for plugin in active(db, "adjust"):
+        plugin.adjust(items)
     return optimizer, items
 
 
@@ -194,9 +199,11 @@ def next_due(item):
 
 # ---- Solve ----
 
-def solve(db, until, plan=None, keep=False):
-    """The best plan, as plain numbers. keep: add it to the history."""
+def solve(db, until, plan=None, keep=False, change=None):
+    """The best plan, as plain numbers. keep: add it to the history. change: function(items) to run first."""
     optimizer, items = build(db, plan)
+    if change:
+        change(items)
     main, method = main_account(db, plan), db.setting("method", "max_savings", plan)
     optimizer.solve(method=getattr(Optimizers, method), show=False, until=until)
     days = optimizer.dates
@@ -229,6 +236,18 @@ def solve(db, until, plan=None, keep=False):
         short=(late[0], float(optimizer.short.max())) if late else None)
 
 
+def cases(db, result, plan=None):
+    """The same plan under each case that a plugin adds: how it ends, and what would change today."""
+    today, found = {r["item"]: r["signed"] for r in result["rows"]}, []
+    for plugin in active(db, "cases"):
+        for name, change in plugin.cases(plan).items():
+            other = solve(db, result["until"], plan, change=change)
+            moves = {r["item"]: r["signed"] for r in other["rows"]}
+            found.append(dict(name=name, net=other["end_own"] - other["end_owe"],
+                              different=[i for i in today if abs(today[i] - moves[i]) >= 5]))
+    return found
+
+
 def now_worth(items, debt):
     return sum(i.balance + getattr(i, "roth_balance", 0) for i in items.values()
                if hasattr(i, "balance") and i.debt == debt and not getattr(i, "taken", None))
@@ -246,6 +265,7 @@ def advise(items, main, days):
         upcoming, cost = next_due(item), getattr(item, "payment", getattr(item, "value", 0)) or 0
         due = due_on(item, today) and item.skip is None
         rate = getattr(item, "rate", None)
+        rate = rate[min(rate)] if isinstance(rate, dict) else rate
         rate = f"{rate:.2%}" if isinstance(rate, (int, float)) else ""
 
         if item.debt:

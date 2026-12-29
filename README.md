@@ -29,10 +29,34 @@ them side by side over any length of time.
 A what-if stores only what you changed, so it keeps up with your real balances. If you
 go through with one, **Make real** applies it to your real plan.
 
+## Plugins
+
+Everything extra is a plugin that you turn on or off on the **Plugins** page. CashFlow
+works without any of them.
+
+| Plugin | What it does | Needs |
+|---|---|---|
+| Bank files | Loads CSV, OFX, QFX, and QBO files from banks and cards | Nothing |
+| Bank connections (Plaid) | Fills in balances, loan details, and transactions | Your own free Plaid Trial account, US and Canada |
+| US Treasury rates | Daily interest rates | Internet |
+| FRED economic data | Thousands of rates, prices, and market indexes | A free FRED key |
+| Find repeating bills and pay | Suggests items from your transactions | Transactions |
+| Estimate everyday spending | Suggests what to set aside for the rest | 2 full months of transactions |
+| Expected savings rates | Lets savings rates change the way the bond market expects | US Treasury rates |
+| Good and bad markets | Shows how much each plan depends on investment returns | Nothing |
+
+The first two add an **Import** page. Match each outside account to an item once, and new
+balances wait there until you accept them. Keys are kept in your computer's own password
+store, never in your data file or this repo.
+
+Plaid's Trial allows 10 connections in total, and removing one doesn't free it up. Start
+with **Use practice banks** and your Sandbox key.
+
 ## Your data stays private
 
 This repo holds only code. Everything you enter is saved in one file, `cashflow.db`,
-in the folder you chose. Nothing is sent anywhere.
+in the folder you chose. Nothing is sent anywhere unless you turn on a plugin marked
+**Uses the internet**, and each one says who it contacts.
 
 - Every balance, rate, and amount you save is kept with its date, along with what each
   plan advised and what you did. **History** charts it and exports it to Excel.
@@ -87,6 +111,38 @@ class Gift(Item):
 | `self.avoid(amount)` | An amount to keep at zero whenever possible |
 | `self.limit_per_year(amount, limit, used)` | A cap for each calendar year |
 | `self.worth = ...` | What you own (+) or owe (-) on each date |
+
+## Add your own plugin
+
+Create `cashflow/Plugins/SpendLess.py`, then add `from .SpendLess import SpendLess`
+to `cashflow/Plugins/__init__.py`. It appears on the **Plugins** page, turned off.
+
+```python
+from cashflow.Item import Rate
+from cashflow.Plugin import Plugin
+
+
+class SpendLess(Plugin):
+    """Shows how much further you would get by cutting every bill.
+
+    cut: how much to cut
+    """
+    label, group = "Spend less", "Planning help"
+
+    def __init__(self, db, cut: Rate = 0.10):
+        self.setup()
+
+    def cases(self, plan=None):
+        def spend_less(items):
+            for item in items.values():
+                if type(item).__name__ == "Expense":
+                    item.value *= 1 - self.cut
+        return {f"You spend {self.cut:.0%} less": spend_less}
+```
+
+`cashflow/Plugin.py` lists everything a plugin can do: bring in data, suggest items,
+change items before each plan, or add cases like this one. Label a setting `Secret` to
+keep it in the password store. Set `online` to who it contacts if it uses the internet.
 
 ## Add your own goal
 

@@ -4,7 +4,8 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 
-from cashflow import Planner
+from cashflow import Accounts, Planner
+from cashflow.Plugin import active
 
 from .common import (CENTS, changed, current_plan, database, money, plan_through, text,
                      what_if_banner)
@@ -17,6 +18,14 @@ def page():
     if not ready(db, plan):
         return
     optimizer, items = Planner.build(db, plan)
+
+    if plan is None and (waiting := Accounts.proposals(db)):
+        left, right = st.columns([5, 1], vertical_alignment="center")
+        left.info(f"{len(waiting)} new number{'s' * (len(waiting) != 1)} came in from your accounts. Check "
+                  "before you optimize.", icon=":material/sync:")
+        if right.button("Check", width="stretch"):
+            st.session_state["go_page"] = "import"
+            st.rerun()
 
     edited, ticked = None, set()
     if plan is None:
@@ -33,6 +42,7 @@ def page():
         try:
             with st.spinner("Finding the best plan. Long ones can take half a minute."):
                 result = Planner.solve(db, until, plan, keep=plan is None)
+                result["cases"] = Planner.cases(db, result, plan)
         except RuntimeError as problem:
             st.error(str(problem))
             return
@@ -99,7 +109,8 @@ def due_today(db, items):
            not isinstance(item, Planner.Tax)}
     if not due:
         return set()
-    done = db.handled(date.today())
+    done = db.handled(date.today()) | {i for i, item in due.items() if Accounts.happened(
+        db, (1 if item.from_pay else -1) * (getattr(item, "payment", getattr(item, "value", 0)) or 0), date.today())}
     with st.container(border=True):
         st.markdown("**Due today.** Tick anything your balances already include, so it isn't counted "
                     "twice. The rest is assumed to happen today.")
@@ -146,6 +157,15 @@ def show(db, plan, result):
     b.metric("You owe", money(result["end_owe"], 0), money(result["end_owe"] - result["owe"], 0),
              delta_color="inverse")
     c.metric("Interest paid", money(result["interest"], 0))
+    if result["cases"]:
+        st.subheader("If things go differently")
+        lines = ["| | Net worth | Today's steps |", "|---|---|---|", f"| What you expect | {money(end, 0)} | |"]
+        lines += [f"| {c['name']} | {money(c['net'], 0)} | " + (
+            f"Different for {text(', '.join(c['different']))}" if c["different"] else "The same") + " |"
+            for c in result["cases"]]
+        st.markdown("\n".join(lines))
+        st.caption("Each row is planned as if you knew it in advance. If today's steps stay the same, they "
+                   "don't depend on the guess.")
     if result["schedule"]:
         with st.expander("Everything planned after today"):
             st.caption("Positive amounts come in, negative amounts go out. This can change each time "

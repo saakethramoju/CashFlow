@@ -15,6 +15,7 @@ MONTH, YEAR = relativedelta(months=1), relativedelta(years=1)
 Money = NewType("Money", float)
 Rate = NewType("Rate", float)    # yearly, 0.05 means 5%
 Brackets = NewType("Brackets", str)  # "0: 10%; 12000: 12%"
+Secret = NewType("Secret", str)  # a key, kept in the computer's password store
 SEMIMONTHLY = "twice a month"
 Every = relativedelta | str | None
 
@@ -25,6 +26,13 @@ def per_year(every):
         return 24 if every else 1
     day = date(2027, 1, 1)
     return round(365.25 / (day + every - day).days)
+
+
+def arguments(frame):
+    """{name: value} of the arguments a constructor was called with."""
+    code = frame.f_code
+    names = code.co_varnames[1:code.co_argcount + code.co_kwonlyargcount]  # all but self
+    return {name: frame.f_locals[name] for name in names}
 
 
 class Item(ABC):
@@ -38,13 +46,11 @@ class Item(ABC):
     debt = False                  # True if the balance is owed
     fixed_rate = False            # True if the balance surely grows at its rate
     from_pay = False              # True if it is part of a paycheck
+    risky = False                 # True if its return is a guess
 
     def setup(self):
         """Store the constructor's arguments on self and join the plan."""
-        frame = sys._getframe(1)
-        code = frame.f_code
-        for arg in code.co_varnames[1:code.co_argcount + code.co_kwonlyargcount]:
-            setattr(self, arg, frame.f_locals[arg])
+        vars(self).update(arguments(sys._getframe(1)))
         self.plan.add(self)
 
     @abstractmethod

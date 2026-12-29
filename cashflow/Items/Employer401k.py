@@ -19,6 +19,7 @@ class Employer401k(Item):
     contributed: already put in this calendar year
     """
     label, group, from_pay = "401(k) or workplace plan", "Investments", True
+    risky = True
 
     def __init__(self, name, plan, salary: Salary, balance: Money = 0, roth_balance: Money = 0,
                  rate: Rate = 0.05, match: Rate = 0, match_up_to: Rate = 0, most: Rate = 0.10,

@@ -1,0 +1,43 @@
+from datetime import date
+
+from cashflow.Item import Secret
+from cashflow.Plugin import Plugin
+
+URL = "https://api.stlouisfed.org/fred/series"
+
+
+class FRED(Plugin):
+    """Thousands of rates, prices, and market indexes from the Federal Reserve Bank of St. Louis.
+
+    key: free, from fredaccount.stlouisfed.org/apikeys
+    series: the codes to follow, separated by commas. The defaults are the Fed's rate,
+        the average savings account rate, consumer prices, and the S&P 500
+    """
+    label, group = "FRED economic data", "Market rates"
+    daily, online = True, "the Federal Reserve Bank of St. Louis"
+    notice = ("This product uses the FRED® API but is not endorsed or certified by the Federal Reserve "
+              "Bank of St. Louis. By using it, you agree to the "
+              "[FRED® API Terms of Use](https://fred.stlouisfed.org/docs/api/terms_of_use.html).")
+
+    def __init__(self, db, key: Secret, series: str = "DFF, SNDR, CPIAUCSL, SP500"):
+        self.setup()
+
+    def update(self):
+        if not self.key:
+            raise ValueError("FRED needs a key. Add it on the Plugins page.")
+        codes = [code.strip().upper() for code in self.series.split(",") if code.strip()]
+        for code in codes:
+            title = self._ask("", code)["seriess"][0]["title"]
+            points = self._ask("/observations", code, observation_start=f"{date.today().year - 5}-01-01")
+            self.db.save_rates([(title, p["date"], float(p["value"])) for p in points["observations"]
+                                if p["value"] != "."])  # "." means no value that day
+        return f"Updated {len(codes)} series from FRED."
+
+    def _ask(self, path, code, **options):
+        reply = self.get(URL + path, params=dict(series_id=code, api_key=self.key, file_type="json", **options))
+        if reply.status_code == 400:
+            problem = reply.json().get("error_message", "")
+            raise ValueError(f"FRED didn't accept the request for {code}. {problem}")
+        if not reply.ok:
+            raise ValueError(f"FRED answered with error {reply.status_code}. Try later.")
+        return reply.json()

@@ -8,12 +8,12 @@ from cashflow import Planner, Workbook
 from .common import CENTS, COLORS, database
 
 
-def line(frame, title, form, colors):
+def line(frame, title, form, colors, points=True):
     data = frame.reset_index(names="Date").melt("Date", var_name="Line", value_name="Value").dropna()
     names = list(frame.columns)
     st.altair_chart(alt.Chart(data, title=title).mark_line(
-        strokeWidth=2, point=alt.OverlayMarkDef(size=60), interpolate="step-after").encode(
-        x=alt.X("Date:T", title=None), y=alt.Y("Value:Q", title=None, axis=alt.Axis(format=form)),
+        strokeWidth=2, point=alt.OverlayMarkDef(size=60) if points else False, interpolate="step-after").encode(
+        x=alt.X("Date:T", title=None), y=alt.Y("Value:Q", title=None, axis=alt.Axis(format=form), scale=alt.Scale(zero=points)),
         color=alt.Color("Line:N", scale=alt.Scale(domain=names, range=colors),
                         legend=alt.Legend(orient="top", title=None) if len(names) > 1 else None),
         tooltip=["Line", alt.Tooltip("Date:T"), alt.Tooltip("Value:Q", format=form)]))
@@ -50,6 +50,15 @@ def page():
         series = series.groupby(pd.to_datetime(series["time"]).dt.normalize())["value"].last()
         line(series.to_frame(f"{name}"), Planner.words(field), ".2%" if field == "rate" else "$,.2f",
              COLORS[:1])
+
+    rates = [r["name"] for r in db.query("SELECT DISTINCT name FROM rates ORDER BY name")]
+    if rates:
+        st.subheader("Market rates")
+        first = "Treasury 3 months" if "Treasury 3 months" in rates else rates[0]
+        name = st.selectbox("Rate or index", rates, index=rates.index(first))
+        frame = pd.DataFrame(db.query("SELECT date, value FROM rates WHERE name = ? ORDER BY date", name))
+        frame = frame.set_index(pd.to_datetime(frame["date"]))[["value"]].rename(columns={"value": name})
+        line(frame, name, ",.2f", COLORS[:1], points=False)
 
     runs = db.query("SELECT * FROM runs ORDER BY id DESC")
     names = {i["id"]: i["name"] for i in db.items(closed=True)}
