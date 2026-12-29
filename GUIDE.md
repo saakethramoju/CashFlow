@@ -185,6 +185,10 @@ Optional extras that you switch on or off. The app works without any of them. Ea
 - **Download a copy of my data now** gives you a backup to keep somewhere safe.
 - **Use a different folder** moves your data, or opens another person's.
 
+### Settings
+
+Switch between dark and light mode, and choose the accent color: one from the list, or any color you like. Your choice is saved.
+
 ## Examples
 
 What different people enter, and what to expect.

@@ -5,7 +5,7 @@ import streamlit as st
 
 from cashflow import Planner
 
-from .common import (CENTS, COLORS, database, go_to, money, open_page, plan_name, plan_through,
+from .common import (CENTS, chart_colors, database, go_to, money, open_page, plan_name, plan_through,
                      saving, text)
 
 
@@ -32,7 +32,7 @@ def page():
     st.subheader("Compare them")
     with st.container(border=True):
         ids = [None, *(p["id"] for p in db.plans())]
-        chosen = st.multiselect("Which ones?", ids, default=ids[:5], max_selections=len(COLORS),
+        chosen = st.multiselect("Which ones?", ids, default=ids[:5], max_selections=8,
                                 format_func=lambda i: plan_name(db, i))
         until = plan_through(db, None, "compare", "How far ahead?")
         pressed = st.button("Compare", type="primary", disabled=not chosen)
@@ -126,7 +126,7 @@ def show(results):
     st.altair_chart(alt.Chart(points, title="Net worth").mark_line(strokeWidth=2).encode(
         x=alt.X("Date:T", title=None), y=alt.Y("Net worth:Q", title=None, axis=alt.Axis(format="$,.0f"),
                                               scale=alt.Scale(zero=False)),
-        color=alt.Color("Plan:N", scale=alt.Scale(domain=names, range=COLORS[:len(names)]),
+        color=alt.Color("Plan:N", scale=alt.Scale(domain=names, range=chart_colors()[:len(names)]),
                         legend=alt.Legend(orient="top", title=None, labelLimit=300)),
         tooltip=["Plan", alt.Tooltip("Date:T"), alt.Tooltip("Net worth:Q", format="$,.0f")]))
 

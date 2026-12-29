@@ -6,7 +6,7 @@ import streamlit as st
 from cashflow import Forecast, Planner
 from cashflow.Plugin import active
 
-from .common import (CENTS, COLORS, current_plan, database, money, open_page, parts, plan_through, text,
+from .common import (CENTS, chart_colors, current_plan, database, money, open_page, parts, plan_through, text,
                      what_if_banner)
 
 PARTS = {"My net worth": "How much you could end up with, from a bad outcome to a good one.",
@@ -96,7 +96,7 @@ def one_number(plugin):
             st.error(str(problem))
     if key not in kept:
         so_far = pd.DataFrame({"Date": pd.date_range(month, periods=len(values), freq="MS"), "Net worth": values}).tail(120)
-        st.altair_chart(alt.Chart(so_far, title="So far").mark_line(strokeWidth=2, color=COLORS[0]).encode(
+        st.altair_chart(alt.Chart(so_far, title="So far").mark_line(strokeWidth=2, color=chart_colors()[0]).encode(
             x=alt.X("Date:T", title=None), y=alt.Y("Net worth:Q", title=None, axis=alt.Axis(format=form),
                                                   scale=alt.Scale(zero=False)),
             tooltip=[alt.Tooltip("Date:T"), alt.Tooltip("Net worth:Q", title="Value", format=form)]))
@@ -130,14 +130,14 @@ def one_number(plugin):
 def band(future, form, note, past=None):
     axis = alt.Y("Net worth:Q", title=None, axis=alt.Axis(format=form), scale=alt.Scale(zero=False))
     base = alt.Chart(future).encode(x=alt.X("Date:T", title=None))
-    chart = base.mark_area(opacity=0.18, color=COLORS[0]).encode(
+    chart = base.mark_area(opacity=0.18, color=chart_colors()[0]).encode(
         y=alt.Y("low:Q", title=None, axis=alt.Axis(format=form), scale=alt.Scale(zero=False)), y2="high:Q")
-    chart += base.mark_line(strokeWidth=2, color=COLORS[0], strokeDash=[5, 4] if past is not None else [1, 0]).encode(
+    chart += base.mark_line(strokeWidth=2, color=chart_colors()[0], strokeDash=[5, 4] if past is not None else [1, 0]).encode(
         y=axis, tooltip=[alt.Tooltip("Date:T"), alt.Tooltip("low:Q", title="Low", format=form),
                          alt.Tooltip("Net worth:Q", title="Middle", format=form),
                          alt.Tooltip("high:Q", title="High", format=form)])
     if past is not None:
-        chart += alt.Chart(past).mark_line(strokeWidth=2, color=COLORS[0]).encode(
+        chart += alt.Chart(past).mark_line(strokeWidth=2, color=chart_colors()[0]).encode(
             x="Date:T", y=axis, tooltip=[alt.Tooltip("Date:T"), alt.Tooltip("Net worth:Q", title="Actual", format=form)])
     st.altair_chart(chart)
     st.caption(note)

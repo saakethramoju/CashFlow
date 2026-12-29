@@ -121,7 +121,7 @@ def suggestions(db):
 
 def line(db, plan, item, main):
     s, name, detail, button = item["settings"], *st.columns([5, 6, 2], vertical_alignment="center")
-    badges = [":green-badge[Main account]"] if main else []
+    badges = [":primary-badge[Main account]"] if main else []
     if item["status"] and not item["closed"]:
         badges.append(f":orange-badge[{item['status'].capitalize()}]")
     if item["closed"]:

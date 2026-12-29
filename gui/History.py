@@ -8,7 +8,7 @@ import streamlit as st
 from cashflow import Planner, Workbook
 from cashflow.Item import Rate
 
-from .common import CENTS, COLORS, count, database, money, open_page, parts, saving
+from .common import CENTS, chart_colors, count, database, money, open_page, parts, saving
 
 PARTS = {"Over time": "How your net worth and each item have changed.",
          "Every saved number": "Every number you've saved, newest first. Fix or delete anything that's wrong.",
@@ -60,7 +60,7 @@ def over_time(db, history):
                 column.metric(name, money(row[name], 0))
             st.caption("This is your first day. It becomes a chart once you save balances on another day.")
         else:
-            line(worth, "What you own and owe", "$,.0f", COLORS[:3])
+            line(worth, "What you own and owe", "$,.0f", chart_colors()[:3])
     items = {}
     for h in history:
         if h["field"] in ("balance", "roth_balance", "value", "rate"):
@@ -73,7 +73,7 @@ def over_time(db, history):
         series = pd.DataFrame(items[name][field])
         series = series.groupby(pd.to_datetime(series["time"]).dt.normalize())["value"].last()
         line(series.to_frame(f"{name}"), Planner.words(field), ".2%" if field == "rate" else "$,.2f",
-             COLORS[:1])
+             chart_colors()[:1])
 
 
 def entries(db, history):
@@ -149,7 +149,7 @@ def plans(db, advice):
         acted = any(a["actual"] is not None for a in rows)
         with st.expander(f"**{Planner.short(when.date())}** at {when:%I:%M %p}".replace(" 0", " ") +
                          f", looking ahead to {Planner.short(date.fromisoformat(run['until']))}" +
-                         (" :green-badge[You saved what you did]" if acted else "")):
+                         (" :primary-badge[You saved what you did]" if acted else "")):
             if rows:
                 table = pd.DataFrame(rows)[["item", "advised", "actual"]].astype({"actual": float})
                 st.dataframe(table.rename(columns={"item": "Item", "advised": "It said", "actual": "You did"}),

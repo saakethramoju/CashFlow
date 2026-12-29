@@ -4,6 +4,7 @@ from datetime import date
 
 import streamlit as st
 from dateutil.relativedelta import relativedelta
+from streamlit import config
 
 from cashflow import Location
 from cashflow.Database import Database
@@ -12,11 +13,48 @@ SPANS = {"2 weeks": relativedelta(weeks=2), "1 month": relativedelta(months=1),
          "3 months": relativedelta(months=3), "1 year": relativedelta(years=1),
          "5 years": relativedelta(years=5), "10 years": relativedelta(years=10)}
 CENTS = st.column_config.NumberColumn(format="dollar")
-COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]  # for dark backgrounds
+LOOKS = {  # chart colors that are easy to tell apart on each background
+    "dark": ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"],
+    "light": ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]}
 
 
 def database():
     return Database(Location.current())
+
+
+# ---- How it looks ----
+
+def look(db):
+    """(dark or light, accent color)."""
+    return db.setting("mode", "dark"), db.setting("accent", "#3b82f6")
+
+
+def readable(color, mode):
+    """The same color, darker or lighter if needed: it holds white text, and is text itself on the background."""
+    def brightness(rgb):
+        return sum(w * (x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4)
+                   for w, x in zip((0.2126, 0.7152, 0.0722), rgb))
+
+    rgb = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    while brightness(rgb) > 0.28:
+        rgb = [x * 0.97 for x in rgb]
+    while mode == "dark" and brightness(rgb) < 0.13:
+        rgb = [x + (1 - x) * 0.03 for x in rgb]
+    return "#" + "".join(f"{round(x * 255):02x}" for x in rgb)
+
+
+def apply_look(db):
+    """Use the saved look. Streamlit reads it before each run, so a change needs one more run."""
+    mode, accent = look(db)
+    wanted = {"theme.base": mode, "theme.primaryColor": readable(accent, mode)}
+    if any(config.get_option(name) != value for name, value in wanted.items()):
+        for name, value in wanted.items():
+            config.set_option(name, value)
+        st.rerun()
+
+
+def chart_colors():
+    return LOOKS[look(database())[0]]
 
 
 # ---- Which plan you are working on ----
@@ -89,7 +127,7 @@ def show_notice(db, page):
     notice["page"] = page
     with st.container(border=True):
         left, undo, close = st.columns([8, 2, 1], vertical_alignment="center")
-        left.markdown(f":green[:material/check_circle:] {text(notice['text'])}")
+        left.markdown(f":primary[:material/check_circle:] {text(notice['text'])}")
         if undo.button("Undo", icon=":material/undo:", width="stretch"):
             db.restore(notice["before"])
             del st.session_state["notice"]

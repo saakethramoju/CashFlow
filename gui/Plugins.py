@@ -74,7 +74,7 @@ def working(db, name, cls):
     if problem:
         st.error(f"The last update didn't work. {text(problem)}")
     elif hasattr(plugin, "status") and (words := plugin.status()):
-        st.markdown(f":green[:material/check_circle:] {words}")
+        st.markdown(f":primary[:material/check_circle:] {words}")
     with st.container(horizontal=True):
         if cls.where:
             where, part, label = cls.where

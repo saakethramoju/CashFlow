@@ -30,7 +30,7 @@ def page():
 
 
 def step_title(number, title):
-    st.subheader(f":green[{number}.] {title}")
+    st.subheader(f":primary[{number}.] {title}")
 
 
 def ready(db, plan):
