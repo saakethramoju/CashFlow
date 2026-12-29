@@ -20,7 +20,7 @@ class Plugin:
     status()        a sentence for the Plugins page
     """
     label, group = None, "Other"
-    daily = False  # True to run update() by itself once a day
+    refresh = None  # run update() by itself every this many days
     online = None  # who it contacts, for anything that uses the internet
     notice = None  # text its provider requires
 

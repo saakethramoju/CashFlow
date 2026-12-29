@@ -1,5 +1,6 @@
 """Turns saved items into a plan, and a plan into things to do today."""
 import inspect
+import json
 import math
 from datetime import date, timedelta
 
@@ -22,7 +23,8 @@ LABELS = {"value": "Amount", "every": "How often", "first": "Date it happens", "
           "limit": "Yearly limit", "pretax": "Plan that lowers this tax", "table": "Tax table",
           "client_id": "Client ID", "practice": "Use practice banks", "series": "Series to follow",
           "follows": "How closely your rates follow", "worse": "Bad market, points below",
-          "better": "Good market, points above", "salary": "Comes out of", "match": "Employer match", "payment": "Required payment"}
+          "better": "Good market, points above", "years": "Years of history",
+          "neural_network": "Neural network", "chronos": "Chronos-3 AI model", "salary": "Comes out of", "match": "Employer match", "payment": "Required payment"}
 
 
 def words(field):
@@ -221,7 +223,10 @@ def solve(db, until, plan=None, keep=False, change=None):
     late = [d for d, x in zip(days, optimizer.short) if x > 1]
     return dict(
         day=date.today(), until=until, main=main, rows=rows,
-        run=db.save_run(until.isoformat(), method, {r["id"]: r["signed"] for r in rows}) if keep else None,
+        run=db.save_run(until.isoformat(), method, {r["id"]: r["signed"] for r in rows},
+                        [(d.isoformat(), round(float(x), 2)) for d, x in zip(days, own - owe)]) if keep else None,
+        risky=[dict(worth=[float(x) for x in i.worth], growth=[float(x) for x in i.yearly(i.rate) * optimizer.days / 365])
+               for i in items.values() if i.risky and i.worth is not None],
         from_pay=float(sum(i.flow[0] for i in items.values() if i.from_pay)),
         notes=[(i.name, text) for i in items.values() if i.from_pay and (text := i.summary())],
         warnings=warnings(db, plan, items, main), schedule=schedule(items, main),
@@ -346,6 +351,22 @@ def record(db, result, actual):
     db.update(changes)
     db.save_actual(result["run"], actual)
     db.handle(db.handled(today) | {i for i, item in items.items() if due_on(item, today)}, today)
+
+
+def past_forecasts(db):
+    """What earlier plans expected your net worth to be by your latest balances, next to what it was."""
+    actual = {date.fromisoformat(d): x["You own"] - x["You owe"] for d, x in worth_history(db).items()}
+    found = {}
+    for run in db.query("SELECT * FROM runs WHERE forecast IS NOT NULL ORDER BY id"):
+        path = {date.fromisoformat(d): x for d, x in json.loads(run["forecast"])}
+        start, end = min(path), max(path)
+        known = [d for d in actual if d <= start]
+        later = [d for d in actual if start + timedelta(days=7) <= d <= end]
+        if known and later:
+            before = [d for d in path if d <= later[-1]]
+            found[start] = dict(planned=start, by=later[-1], actual=actual[later[-1]],
+                                expected=actual[known[-1]] + path[before[-1]] - path[start])
+    return list(found.values())
 
 
 # ---- History ----

@@ -1,0 +1,73 @@
+import numpy as np
+
+from cashflow import Forecast, Planner
+from cashflow.Plugin import Plugin
+
+from .SpendingEstimate import SpendingEstimate
+from .StockMarket import RETURNS
+
+TYPICAL = np.random.default_rng(0).normal(0.008, 0.046, 1200)  # about 16% a year of ups and downs
+
+
+class Predictions(Plugin):
+    """Adds a Forecast page: a likely range for your net worth, and predictions for rates, markets,
+    and your own numbers.
+
+    Several methods compete on your past data, and one is trusted only if it beats assuming that
+    nothing changes. Predictions don't change your plan.
+
+    neural_network: include a small neural network that learns from your data on this computer
+    chronos: include Chronos-3, a large AI model already trained on many kinds of data. First run
+        pip install "chronos-forecasting>=3.0", which needs a few GB. It then downloads about 93 MB
+        from Hugging Face once, and your numbers stay on this computer
+    """
+    label, group = "Predictions", "Planning help"
+
+    def __init__(self, db, neural_network: bool = True, chronos: bool = False):
+        self.setup()
+
+    def series(self):
+        """{name: (monthly values, first month, unit)} for everything with enough history. Unit is %, $, or empty."""
+        found = {}
+        for name in [r["name"] for r in self.db.query("SELECT DISTINCT name FROM rates ORDER BY name")]:
+            rows = self.db.query("SELECT date, value FROM rates WHERE name = ? ORDER BY date", name)
+            unit = "%" if name.startswith("Treasury") or "%" in name else ""
+            found[name] = (rows, unit)
+        worth = [dict(date=d, value=x["You own"] - x["You owe"]) for d, x in Planner.worth_history(self.db).items()]
+        found["My net worth"] = (worth, "$")
+        for h in Planner.history(self.db):
+            if h["field"] == "balance":
+                found.setdefault(f"{h['item']} balance", ([], "$"))[0].append(dict(date=h["time"][:10], value=h["value"]))
+        found["My everyday spending"] = ([dict(date=d.isoformat(), value=x) for d, x in
+                                          SpendingEstimate(self.db).monthly(months=None).items()], "$")
+        monthly = {name: (*by_month(rows), unit) for name, (rows, unit) in found.items() if rows}
+        return {name: x for name, x in monthly.items() if len(x[0]) >= 2 * Forecast.SHORTEST}
+
+    def predict(self, name, months=12):
+        values, _, unit = self.series()[name]
+        use = {n for n in Forecast.FORECASTERS if (n != "Neural network" or self.neural_network)
+               and (n != "Chronos-3" or self.chronos)}
+        result = Forecast.predict(values, months, use, growing=not unit and min(values) > 0)
+        if min(values) >= 0:  # something never below zero, such as a rate, stays that way
+            result |= {k: np.maximum(result[k], 0) for k in ("low", "middle", "high")}
+        return result
+
+    def outcomes(self, result):
+        """The range for a plan's net worth, and whether real market history was used."""
+        market = [r["value"] / 100 for r in
+                  self.db.query("SELECT value FROM rates WHERE name = ? ORDER BY date", RETURNS)]
+        spending = list(SpendingEstimate(self.db).monthly(months=None).values())
+        return Forecast.outcomes(result, market if market else TYPICAL, spending), bool(market), len(spending) >= 3
+
+
+def by_month(rows):
+    """(the last value of every month, the first month), carrying values over months without one."""
+    last = {}
+    for row in rows:
+        year, month = map(int, row["date"][:7].split("-"))
+        last[year * 12 + month - 1] = row["value"]
+    values, value = [], None
+    for month in range(min(last), max(last) + 1):
+        value = last.get(month, value)
+        values.append(value)
+    return values, min(last)

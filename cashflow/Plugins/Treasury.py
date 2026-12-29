@@ -11,16 +11,18 @@ class Treasury(Plugin):
     """What the US government pays to borrow, from 1 month to 30 years, every business day.
 
     Savings account rates tend to follow the shortest ones. No account or key needed.
+
+    years: how much history to keep, for charts and predictions
     """
     label, group = "US Treasury rates", "Market rates"
-    daily, online = True, "the US Treasury"
+    refresh, online = 1, "the US Treasury"
 
-    def __init__(self, db):
+    def __init__(self, db, years: int = 10):
         self.setup()
 
     def update(self):
         year = date.today().year
-        for y in (year - 1, year):  # last year only once
+        for y in range(year - self.years, year + 1):  # past years only once
             if y == year or not self.db.query("SELECT 1 FROM rates WHERE name LIKE 'Treasury%' "
                                               "AND date LIKE ? LIMIT 1", f"{y}%"):
                 reply = self.get(URL, params={"data": "daily_treasury_yield_curve", "field_tdr_date_value": y})

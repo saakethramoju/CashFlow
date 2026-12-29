@@ -18,8 +18,8 @@ class SpendingEstimate(Plugin):
     def __init__(self, db):
         self.setup()
 
-    def monthly(self):
-        """{month: spent}, for months that every account with transactions covers fully."""
+    def monthly(self, months=6):
+        """{month: spent}, for the latest months (None: all) that every account with transactions covers fully."""
         rows = transactions(self.db)
         if not rows:
             return {}
@@ -43,7 +43,7 @@ class SpendingEstimate(Plugin):
             if when in spent and (row["account_id"], row["key"]) not in regular and (row["amount"] < 0 or refund) \
                     and not any(close(-row["amount"], x) for x in known):
                 spent[when] -= row["amount"]
-        return dict(list(spent.items())[-6:])
+        return dict(list(spent.items())[-months if months else None:])
 
     def suggest(self):
         spent = self.monthly()

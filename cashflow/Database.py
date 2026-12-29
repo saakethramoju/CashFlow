@@ -3,7 +3,7 @@
 items     your real items (plan_id empty), plus items that exist only in a what-if
 changes   what a what-if changes about your real items
 history   every number you save, with the time. Nothing here is ever overwritten
-runs      each time you optimized your real plan
+runs      each time you optimized your real plan, and the net worth it expected
 advice    what each run told you to do, and what you said you did
 accounts  outside accounts that plugins found, and the item each one matches
 transactions, rates   what plugins brought in
@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS items (
 CREATE TABLE IF NOT EXISTS changes (
     plan_id INTEGER, item_id INTEGER, settings TEXT, closed INTEGER, UNIQUE (plan_id, item_id));
 CREATE TABLE IF NOT EXISTS history (time TEXT, item_id INTEGER, field TEXT, value REAL);
-CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY, time TEXT, until TEXT, method TEXT);
+CREATE TABLE IF NOT EXISTS runs (
+    id INTEGER PRIMARY KEY, time TEXT, until TEXT, method TEXT, forecast TEXT);
 CREATE TABLE IF NOT EXISTS advice (run_id INTEGER, item_id INTEGER, amount REAL, actual REAL);
 CREATE TABLE IF NOT EXISTS handled (item_id INTEGER, date TEXT, UNIQUE (item_id, date));
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
@@ -49,7 +50,10 @@ class Database:
         self.path.chmod(0o600)  # only your user account can read it
 
     def _upgrade(self):
-        """Bring a file from the first version of the app up to date."""
+        """Bring a file from an earlier version of the app up to date."""
+        runs = [c["name"] for c in self.query("PRAGMA table_info(runs)")]
+        if runs and "forecast" not in runs:
+            self.write(("ALTER TABLE runs ADD COLUMN forecast TEXT",))
         columns = [c["name"] for c in self.query("PRAGMA table_info(items)")]
         if columns and "plan_id" not in columns:
             with closing(sqlite3.connect(self.path)) as connection:
@@ -81,6 +85,17 @@ class Database:
         """The whole file, as bytes."""
         with closing(sqlite3.connect(self.path)) as connection:
             return connection.serialize()
+
+    def back_up(self, keep=30):
+        """Save today's copy in a backups folder, once a day, and keep the latest ones."""
+        folder = self.path.parent / "backups"
+        today = folder / f"cashflow {date.today()}.db"
+        if not today.exists():
+            folder.mkdir(exist_ok=True)
+            today.write_bytes(self.copy())
+            today.chmod(0o600)
+            for old in sorted(folder.glob("cashflow ????-??-??.db"))[:-keep]:
+                old.unlink()
 
     # ---- Items. plan is None for your real plan, or the id of a what-if ----
 
@@ -223,9 +238,10 @@ class Database:
 
     # ---- Past plans ----
 
-    def save_run(self, until, method, amounts):
-        run_id, = self.write(("INSERT INTO runs (time, until, method) VALUES (?, ?, ?)",
-                              now(), until, method))
+    def save_run(self, until, method, amounts, forecast):
+        """forecast: [(date, net worth)]"""
+        run_id, = self.write(("INSERT INTO runs (time, until, method, forecast) VALUES (?, ?, ?, ?)",
+                              now(), until, method, json.dumps(forecast)))
         self.write(*[("INSERT INTO advice (run_id, item_id, amount) VALUES (?, ?, ?)",
                       run_id, item_id, amount) for item_id, amount in amounts.items()])
         return run_id

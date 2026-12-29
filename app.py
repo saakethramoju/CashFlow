@@ -1,11 +1,11 @@
 """CashFlow. Run:  streamlit run app.py"""
-from datetime import date
+from datetime import date, timedelta
 
 import streamlit as st
 
 from cashflow import Location
 from cashflow.Plugin import active
-from gui import Compare, History, Import, Items, Plan, Plugins, Settings, Welcome
+from gui import Compare, Forecast, History, Import, Items, Plan, Plugins, Settings, Welcome
 from gui.common import changed, database, new_what_if, plan_name, text
 
 st.set_page_config(page_title="CashFlow", page_icon="💵")
@@ -20,12 +20,15 @@ pages = {
     "items": st.Page(Items.page, title="Items", icon=":material/list:", url_path="items"),
     "compare": st.Page(Compare.page, title="Compare", icon=":material/compare_arrows:", url_path="compare"),
     "history": st.Page(History.page, title="History", icon=":material/history:", url_path="history"),
+    "forecast": st.Page(Forecast.page, title="Forecast", icon=":material/trending_up:", url_path="forecast"),
     "import": st.Page(Import.page, title="Import", icon=":material/sync:", url_path="import"),
     "plugins": st.Page(Plugins.page, title="Plugins", icon=":material/extension:", url_path="plugins"),
     "settings": st.Page(Settings.page, title="Settings", icon=":material/settings:", url_path="settings"),
 }
 if not active(db, "read") + active(db, "connect"):  # nothing to import with
     del pages["import"]
+if not active(db, "predict"):
+    del pages["forecast"]
 page = st.navigation(list(pages.values()))
 
 # Which plan you are working on applies to every page
@@ -42,11 +45,13 @@ with st.sidebar:
     if st.button("New what-if", icon=":material/add:", width="stretch"):
         new_what_if(db)
 
-# Once a day, refresh the plugins that ask for it
+# Back up once a day, and refresh the plugins that ask for it
+db.back_up()
 for plugin in active(db, "update"):
-    key, today = f"updated:{type(plugin).__name__}", date.today().isoformat()
-    if plugin.daily and db.setting(key) != today:
-        db.save_setting(key, today)
+    key = f"updated:{type(plugin).__name__}"
+    due = date.today() - timedelta(days=(plugin.refresh or 0) - 1)
+    if plugin.refresh and (db.setting(key) or "") < due.isoformat():
+        db.save_setting(key, date.today().isoformat())
         try:
             with st.spinner(f"Updating {plugin.label}"):
                 plugin.update()

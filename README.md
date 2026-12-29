@@ -43,7 +43,9 @@ works without any of them.
 | Find repeating bills and pay | Suggests items from your transactions | Transactions |
 | Estimate everyday spending | Suggests what to set aside for the rest | 2 full months of transactions |
 | Expected savings rates | Lets savings rates change the way the bond market expects | US Treasury rates |
+| US stock market history | Every month since 1926, for realistic ups and downs | Internet |
 | Good and bad markets | Shows how much each plan depends on investment returns | Nothing |
+| Predictions | Adds a **Forecast** page | About 2 years of history for some parts |
 
 The first two add an **Import** page. Match each outside account to an item once, and new
 balances wait there until you accept them. Keys are kept in your computer's own password
@@ -51,6 +53,22 @@ store, never in your data file or this repo.
 
 Plaid's Trial allows 10 connections in total, and removing one doesn't free it up. Start
 with **Use practice banks** and your Sandbox key.
+
+## Forecasts
+
+The **Forecast** page has three parts:
+
+- **Your net worth:** 2,000 versions of your plan, with ups and downs taken from real stock
+  market history and your own spending.
+- **Rates, markets, and your own numbers:** exponential smoothing, Theta, ARIMA
+  ([StatsForecast](https://github.com/Nixtla/statsforecast)), and a small neural network
+  compete on your past data. One is used only if it beats assuming that nothing changes.
+  [Chronos-3](https://github.com/amazon-science/chronos-forecasting), a pretrained AI model,
+  can join after `pip install "chronos-forecasting>=3.0"` (a few GB).
+- **How past plans did:** what each plan expected, next to what happened.
+
+Predictions are for your information and don't change your plan. Markets are mostly
+unpredictable, so the range matters more than the middle.
 
 ## Your data stays private
 
@@ -60,7 +78,8 @@ in the folder you chose. Nothing is sent anywhere unless you turn on a plugin ma
 
 - Every balance, rate, and amount you save is kept with its date, along with what each
   plan advised and what you did. **History** charts it and exports it to Excel.
-- **Settings** shows the folder, moves you to another one, and saves backup copies.
+- **Settings** shows the folder, moves you to another one, and saves backup copies. A copy
+  also goes in its `backups` folder each day you open the app, and the last 30 are kept.
 - The only thing kept outside the folder is its location, in `~/.cashflow/location.txt`.
 
 ## How it decides

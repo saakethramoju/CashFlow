@@ -9,3 +9,5 @@ pandas
 streamlit>=1.50
 keyring
 requests
+scikit-learn
+statsforecast

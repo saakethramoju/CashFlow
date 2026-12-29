@@ -14,7 +14,7 @@ class FRED(Plugin):
         the average savings account rate, consumer prices, and the S&P 500
     """
     label, group = "FRED economic data", "Market rates"
-    daily, online = True, "the Federal Reserve Bank of St. Louis"
+    refresh, online = 1, "the Federal Reserve Bank of St. Louis"
     notice = ("This product uses the FRED® API but is not endorsed or certified by the Federal Reserve "
               "Bank of St. Louis. By using it, you agree to the "
               "[FRED® API Terms of Use](https://fred.stlouisfed.org/docs/api/terms_of_use.html).")
@@ -27,8 +27,9 @@ class FRED(Plugin):
             raise ValueError("FRED needs a key. Add it on the Plugins page.")
         codes = [code.strip().upper() for code in self.series.split(",") if code.strip()]
         for code in codes:
-            title = self._ask("", code)["seriess"][0]["title"]
-            points = self._ask("/observations", code, observation_start=f"{date.today().year - 5}-01-01")
+            about = self._ask("", code)["seriess"][0]
+            title = f"{about['title']} ({about.get('units_short', 'Index')})"
+            points = self._ask("/observations", code, observation_start=f"{date.today().year - 20}-01-01")
             self.db.save_rates([(title, p["date"], float(p["value"])) for p in points["observations"]
                                 if p["value"] != "."])  # "." means no value that day
         return f"Updated {len(codes)} series from FRED."
