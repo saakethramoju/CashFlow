@@ -80,7 +80,8 @@ in the folder you chose. Nothing is sent anywhere unless you turn on a plugin ma
   plan advised and what you did. **History** charts it and exports it to Excel.
 - **Settings** shows the folder, moves you to another one, and saves backup copies. A copy
   also goes in its `backups` folder each day you open the app, and the last 30 are kept.
-- The only thing kept outside the folder is its location, in `~/.cashflow/location.txt`.
+- Only two things are kept outside the folder: its location, in `~/.cashflow/location.txt`,
+  and plugin keys, in your computer's password store.
 
 ## How it decides
 
