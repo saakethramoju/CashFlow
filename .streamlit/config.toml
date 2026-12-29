@@ -1,0 +1,11 @@
+[server]
+address = "localhost"          # only this computer can open the app
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "viewer"         # hides the Deploy button
+
+[theme]
+primaryColor = "#0f7b5f"

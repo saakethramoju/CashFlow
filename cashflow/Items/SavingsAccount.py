@@ -1,21 +1,28 @@
-from cashflow.Item import Item
+from cashflow.Item import Item, Money, Rate
 
 
 class SavingsAccount(Item):
     """Checking, savings, or cash management: money moves in and out freely.
 
-    minimum: filled first if the balance starts below it, then kept.
+    rate: interest it pays per year
+    minimum: filled first if the balance starts below it, then kept
+    priority: when several are below their minimums, higher numbers fill first
     """
+    fixed_rate = True
 
-    def __init__(self, name, plan, balance, rate=0, minimum=0):
+    def __init__(self, name, plan, balance: Money, rate: Rate = 0, minimum: Money = 0,
+                 priority: int = 1):
         self.setup()
 
     def evaluate(self):
         deposit, withdraw, below = self.choose(), self.choose(), self.choose()
         self.worth = self.accrue(self.balance, self.rate, deposit - withdraw)
         self.require(self.worth + below >= self.minimum)
-        self.avoid(below)
+        self.avoid(self.priority * below)
         return withdraw - deposit
+
+    def after(self, amount):
+        return {"balance": self.balance + amount}
 
     def summary(self):
         low = [day for day, x in zip(self.plan.dates, self.worth) if x < self.minimum - 1]

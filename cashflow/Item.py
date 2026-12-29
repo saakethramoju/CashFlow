@@ -2,6 +2,7 @@
 import sys
 from abc import ABC, abstractmethod
 from datetime import date
+from typing import NewType
 
 import cvxpy as cp
 import numpy as np
@@ -10,11 +11,18 @@ from dateutil.relativedelta import relativedelta
 DAY, WEEK = relativedelta(days=1), relativedelta(weeks=1)
 MONTH, YEAR = relativedelta(months=1), relativedelta(years=1)
 
+# Labels for constructor arguments, so the app knows which kind of box to show
+Money = NewType("Money", float)
+Rate = NewType("Rate", float)    # yearly, 0.05 means 5%
+Every = relativedelta | None
+
 
 class Item(ABC):
     every = None  # time between occurrences, e.g. 2 * WEEK (None = happens once)
     first = None  # any date it happens, past or future (None = today)
     worth = None  # set in evaluate() if it holds money (+) or debt (-)
+    skip = None   # a date that has already been handled
+    fixed_rate = False  # True if the balance surely grows at its rate
 
     def setup(self):
         """Store the constructor's arguments on self and join the plan."""
@@ -30,6 +38,10 @@ class Item(ABC):
 
     def summary(self):
         """Optional sentence to print after solving."""
+
+    def after(self, amount):
+        """Optional: the settings that change once you put this amount in."""
+        return {}
 
     # ---- Building blocks for evaluate() ----
 
@@ -62,8 +74,12 @@ class Item(ABC):
             self.require((years == year).astype(float) @ amount <= room)
 
     def accrue(self, start, rate, change):
-        """Balance on each date: start + changes + interest for the days between."""
-        growth = np.exp(rate * self.plan.days / 365)
+        """Balance on each date: start + changes + interest for the days between.
+
+        rate: a yearly rate, {date: rate} for one that changes, or a function
+        with no arguments that returns either
+        """
+        growth = np.exp(self.yearly(rate) * self.plan.days / 365)
         if isinstance(change, np.ndarray):  # fixed amounts
             balance = [start + change[0]]
             for g, c in zip(growth, change[1:]):
@@ -74,11 +90,26 @@ class Item(ABC):
         self.require(balance[1:] == cp.multiply(growth, balance[:-1]) + change[1:])
         return balance
 
+    def yearly(self, rate):
+        """The yearly rate between each pair of plan dates."""
+        if callable(rate):  # look it up once per solve
+            if rate not in self.plan.rates:
+                self.plan.rates[rate] = rate()
+            rate = self.plan.rates[rate]
+        if not isinstance(rate, dict):
+            return rate
+        changes = sorted(rate)  # each rate lasts until the next date
+
+        def on(day):
+            return rate[max((c for c in changes if c <= day), default=changes[0])]
+        return np.array([np.mean([on(day + n * DAY) for n in range(gap)])
+                         for day, gap in zip(self.plan.dates, self.plan.days)])
+
     def dates(self, start, end):
         """When this item happens, from start to end."""
         first, found, n = self.first or start, [], 0
         while (day := first + n * (self.every or DAY)) <= end:
-            if day >= start:
+            if day >= start and day != self.skip:
                 found.append(day)
             if self.every is None:
                 break

@@ -1,8 +1,16 @@
-from cashflow.Item import MONTH, Item
+from datetime import date
+
+from cashflow.Item import MONTH, Every, Item, Money
 
 
 class Expense(Item):
-    def __init__(self, name, plan, value, every=MONTH, first=None):
+    """Any bill or planned purchase.
+
+    value: cost each time
+    first: any date it happens
+    """
+
+    def __init__(self, name, plan, value: Money, every: Every = MONTH, first: date = None):
         self.setup()
 
     def evaluate(self):

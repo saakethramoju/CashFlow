@@ -5,3 +5,5 @@ numpy
 openpyxl
 python-dateutil
 rich
+pandas
+streamlit>=1.50

@@ -18,6 +18,11 @@ build/
 test.py
 main.py
 ITEMS.md
+CONFIGURATION.py
+Current_Plan.py
+Future_Plan.py
+*.db
+.streamlit/secrets.toml
 
 
 # Local/generated engineering files

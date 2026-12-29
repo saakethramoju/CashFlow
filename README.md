@@ -1,79 +1,80 @@
 # CashFlow
 
-Describe your money as Items, add them to a plan, and let an optimizer decide
-where each dollar goes. The structure is inspired by
+Tells you where to put your money today. Enter what you earn, owe, and save, and
+an optimizer works out what to pay, move, and keep. The structure is inspired by
 [FullFlow](https://github.com/saakethramoju/FullFlow).
+
+## Run it
 
 ```
 pip install -r requirements.txt
+streamlit run app.py
 ```
 
-Put your budget in `main.py`, which git ignores, and run `python main.py`.
+It opens in your browser and runs only on your computer.
 
-- `cashflow/`: the `Item` base class and the `Optimizer`
-- `cashflow/Items/`: one file per kind of Item, with its settings explained at the top
-- `cashflow/Optimizers/`: one file per `method=` you can solve with
+1. **Items:** add your checking account, income, bills, loans, and savings.
+2. **Today:** check your balances and press **Optimize now**. Do it any day you like.
+3. Save what you actually did, and your balances and history update.
 
-```python
-from cashflow import Optimizer, max_savings, Expense, Loan, Salary, SavingsAccount
+## Your data stays private
 
-plan = Optimizer(name="My plan")
+This repo holds only code. Everything you enter is saved in `~/.cashflow/cashflow.db`,
+outside the repo. To keep it elsewhere, set the `CASHFLOW_DATA` environment variable
+to another folder. **Settings** can download and load a backup.
 
-Pay = Salary("Pay", plan, 2300)
-Rent = Expense("Rent", plan, 1300)
-CarLoan = Loan("Car loan", plan, balance=14_500, rate=0.072, payment=345)
-Savings = SavingsAccount("Savings", plan, balance=3_000, rate=0.035, minimum=1_000)
+## How it decides
 
-plan.solve(method=max_savings, filename="plan.xlsx", show=True)
-```
+1. Pay everything due, and keep enough for the bills due in the next 14 days
+   without counting on paychecks that haven't arrived.
+2. Fill the minimum balances you set.
+3. Put what is left wherever it leaves you with the most.
 
-Each run plans from today, so enter current balances and rerun when something
-changes. Anything due today counts as unpaid. Bills and minimum balances come
-first; the method only decides what happens to the money left after those.
+## Add your own kind of Item
 
-## Add an Item
-
-Create `cashflow/Items/Gift.py`:
+Create `cashflow/Items/Gift.py`, then add `from .Gift import Gift` to
+`cashflow/Items/__init__.py`. It shows up in the app by itself.
 
 ```python
-from cashflow.Item import Item
+from datetime import date
+
+from cashflow.Item import Every, Item, Money
+
 
 class Gift(Item):
-    def __init__(self, name, plan, value, every=None, first=None):
+    """Money someone gives you.
+
+    value: the amount
+    """
+
+    def __init__(self, name, plan, value: Money, every: Every = None, first: date = None):
         self.setup()
 
     def evaluate(self):
         return self.value * self.due
 ```
 
-Then add `from .Gift import Gift` to `cashflow/Items/__init__.py`. Now
-`from cashflow import Gift` works.
+- The labels (`Money`, `Rate`, `Every`, `date`, or another Item) tell the app which
+  box to show. The docstring becomes its help text.
+- `self.setup()` stores the arguments and adds the Item to the plan. Always call it.
+- `evaluate()` returns the money in (+) or out (-) on every plan date at once.
 
-`self.setup()` stores the arguments on `self` and adds the Item to the plan, so
-every Item needs it. `evaluate()` returns the money in (+) or out (-) on every
-plan date at once. Inside it you can use:
-
-| | |
+| Inside `evaluate()` | Meaning |
 |---|---|
 | `self.due` | 1 on dates the Item happens, 0 otherwise |
+| `self.on(days)` | 1 on the dates you list, 0 otherwise |
 | `self.choose()` | An amount for each date that the optimizer picks |
 | `self.accrue(start, rate, change)` | A balance with interest for the days between dates |
 | `self.require(rule)` | A rule the plan must obey |
-| `self.on(days)` | 1 on the dates you list, 0 otherwise |
 | `self.avoid(amount)` | An amount to keep at zero whenever possible |
 | `self.limit_per_year(amount, limit, used)` | A cap for each calendar year |
 | `self.worth = ...` | What you own (+) or owe (-) on each date |
 
-An Item can also define `summary()`, which returns a sentence to print after
-solving.
+## Add your own goal
 
-`every` is the time between occurrences: `2 * WEEK`, `6 * MONTH`, or `None` for
-something that happens once. `first` is any date it happens.
-
-## Add an optimizer
-
-Create `cashflow/Optimizers/less_debt.py`. It takes the plan and returns the
-score to maximize. This one is `max_savings` with extra weight on clearing loans:
+Create `cashflow/Optimizers/less_debt.py`, then add
+`from .less_debt import less_debt` to `cashflow/Optimizers/__init__.py`. It returns
+the score to maximize, and you can pick it in **Settings**.
 
 ```python
 import cvxpy as cp
@@ -87,13 +88,25 @@ def less_debt(plan, weight=0.002):
     return max_savings(plan) - weight * owed
 ```
 
-Then add `from .less_debt import less_debt` to `cashflow/Optimizers/__init__.py`
-and solve with `method=less_debt`. A higher weight clears loans sooner.
+## Use it without the app
+
+```python
+from cashflow import Optimizer, max_savings, Expense, Loan, Salary, SavingsAccount
+
+plan = Optimizer(name="My plan")
+Pay = Salary("Pay", plan, 2300)
+Rent = Expense("Rent", plan, 1200)
+CarLoan = Loan("Car loan", plan, balance=14_500, rate=0.072, payment=345)
+Savings = SavingsAccount("Savings", plan, balance=3_000, rate=0.035, minimum=1_000)
+plan.solve(method=max_savings, filename="plan.xlsx", show=True)
+```
 
 ## Limits
 
-- Pay, costs, rates, and yearly limits stay the same for the whole plan.
-- Investment returns are treated as certain. Real ones can be lower or negative,
-  so try a few values of `rate`.
+- Tax tables are for 2027 and cover federal, Social Security, Medicare, and
+  California. Use a flat rate for other states. Update `TaxTables.py` yearly.
+- Pay and costs don't grow, and expected investment returns are treated as certain.
+  Real returns can be lower or negative, so enter cautious ones.
+- It never moves money. You make every payment and transfer yourself.
 
 Not financial advice.

@@ -1,10 +1,16 @@
-from cashflow.Item import WEEK, Item
+from datetime import date
+
+from cashflow.Item import WEEK, Every, Item, Money
 
 
 class Salary(Item):
-    """Take-home pay."""
+    """Money you receive, once or on a schedule.
 
-    def __init__(self, name, plan, value, every=2 * WEEK, first=None):
+    value: each paycheck. Use gross pay if you add Tax items, otherwise take-home pay
+    first: any payday
+    """
+
+    def __init__(self, name, plan, value: Money, every: Every = 2 * WEEK, first: date = None):
         self.setup()
 
     def evaluate(self):

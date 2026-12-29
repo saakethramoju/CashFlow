@@ -28,7 +28,7 @@ class Optimizer:
         until = until or today + relativedelta(years=10)
         self.dates = sorted({today, until}.union(*(i.dates(today, until) for i in self.items)))
         self.days = np.array([d.days for d in np.diff(self.dates)])
-        self.rules, self.avoided = [], []
+        self.rules, self.avoided, self.rates = [], [], {}
 
         # Collect the items
         for item in self.items:
@@ -49,8 +49,8 @@ class Optimizer:
         self.rules += [trouble <= -least + 0.001, self.short <= self.short.value + 0.001]
 
         # 2. With what is left, maximize the method
-        # (all else equal, avoid idle cash and pointless transfers)
-        tie = 0.01 * years @ self.cash + 1e-5 * sum(cp.norm1(i.flow) for i in self.items)
+        # (avoid idle cash, and transfers that gain less than about $1 per $1,000)
+        tie = 0.01 * years @ self.cash + 5e-4 * sum(cp.norm1(i.flow) for i in self.items)
         self._best(method(self) - tie)
 
         # Replace the solved expressions with plain numbers
