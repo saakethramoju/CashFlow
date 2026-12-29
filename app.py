@@ -5,7 +5,7 @@ import streamlit as st
 
 from cashflow import Location
 from cashflow.Plugin import active
-from gui import Data, Forecast, History, Money, Plan, Plugins, Welcome, WhatIfs
+from gui import Data, Forecast, Guide, History, Money, Plan, Plugins, Welcome, WhatIfs
 from gui.common import changed, database, plan_name, show_notice
 
 st.set_page_config(page_title="CashFlow", page_icon="💵")
@@ -23,11 +23,12 @@ pages = {
     "history": st.Page(History.page, title="History", icon=":material/history:", url_path="history"),
     "plugins": st.Page(Plugins.page, title="Plugins", icon=":material/extension:", url_path="plugins"),
     "data": st.Page(Data.page, title="My data", icon=":material/folder:", url_path="data"),
+    "guide": st.Page(Guide.page, title="Guide", icon=":material/menu_book:", url_path="guide"),
 }
 if not active(db, "predict"):
     del pages["forecast"]
 groups = {"Use often": ("plan", "money"), "Look ahead": ("what-ifs", "forecast"), "Look back": ("history",),
-          "Set up": ("plugins", "data")}
+          "Set up": ("plugins", "data"), "Help": ("guide",)}
 page = st.navigation({title: [pages[name] for name in names if name in pages] for title, names in groups.items()})
 
 # Which plan you are working on applies to every page

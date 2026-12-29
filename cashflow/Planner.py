@@ -139,6 +139,7 @@ def build(db, plan=None):
     """An Optimizer with every open, complete item. Returns it and {id: Item}."""
     today, optimizer, made = date.today(), Optimizer("CashFlow"), {}
     rows = {item["id"]: item for item in db.items(plan) if not missing(item)}
+    real = {item["id"]: item for item in db.items()} if plan is not None else {}
     handled = db.handled(today)
 
     def make(item_id):
@@ -155,6 +156,8 @@ def build(db, plan=None):
                 return None  # it depends on an item that is closed or incomplete
 
         since = db.updated(item_id, "balance")
+        if item_id in real and row["settings"].get("balance") != real[item_id]["settings"].get("balance"):
+            since = today  # a balance that this what-if changed
         if values.get("taken") and values["taken"] < today:
             since, values["taken"] = max(since, values["taken"]), None
         if cls.fixed_rate and not values.get("taken") and not values.get("in_full"):  # interest since the balance was entered
@@ -223,10 +226,10 @@ def solve(db, until, plan=None, keep=False, change=None):
                for i in items.values() if i.risky and i.worth is not None],
         from_pay=float(sum(i.flow[0] for i in items.values() if i.from_pay)),
         notes=[(i.name, text) for i in items.values() if i.from_pay and (text := i.summary())],
-        warnings=warnings(db, plan, items, main), schedule=schedule(items, main),
+        warnings=warnings(db, plan, items, main, until), schedule=schedule(items, main),
         totals={i.name: float((sum(x.flow for x in items.values()) - i.flow if n == main else -i.flow).sum())
                 for n, i in items.items()},
-        days=days, net=[float(x) for x in own - owe],
+        worth=holdings(items, optimizer.cash[-1]), days=days, net=[float(x) for x in own - owe],
         own=float(now_worth(items, False)), owe=float(now_worth(items, True)),
         end_own=float(own[-1]), end_owe=float(owe[-1]), interest=float(interest),
         lowest=float(cash.min()), lowest_day=days[int(cash.argmin())],
@@ -250,6 +253,15 @@ def cases(db, result, plan=None):
 def now_worth(items, debt):
     return sum(i.balance + getattr(i, "roth_balance", 0) for i in items.values()
                if hasattr(i, "balance") and i.debt == debt and not getattr(i, "taken", None))
+
+
+def holdings(items, unspent):
+    """What you have (+) and owe (-) in each item, today and on the last day."""
+    rows = [dict(item=i.name, today=(-1 if i.debt else 1) * float(now_worth({0: i}, i.debt)), later=float(i.worth[-1]))
+            for i in items.values() if i.worth is not None]
+    if abs(unspent) >= 1:
+        rows.append(dict(item="Not put anywhere yet", today=0.0, later=float(unspent)))
+    return rows
 
 
 def advise(items, main, days):
@@ -293,24 +305,34 @@ def advise(items, main, days):
     kept, soon = float(account.worth[0] + account.plan.cash[0]), bills(items, days)
     why = [f"${soon:,.0f} of bills in the next {days} days"] if soon else []
     why += [f"${account.minimum:,.0f} minimum"] if account.minimum else []
+    extra = kept - soon - account.minimum
+    why += [f"${extra:,.0f} left over for later"] if extra >= 1 else []
     rows.insert(0, dict(id=main, item=account.name, action="Keep in", amount=round(kept, 2), signed=0.0,
                         why=" + ".join(why)))
     return rows
 
 
 def schedule(items, main):
-    """Later moves in the plan, one row each."""
+    """Later moves in the plan, one row each. sure: whether it happens anyway, whatever you do today."""
     rows = []
     for item_id, item in items.items():
         if item_id == main or isinstance(item, Tax):
             continue
+        due = Item.dates(item, item.plan.dates[0], item.plan.dates[-1]) if scheduled(item) else []
         for day, flow in list(zip(item.plan.dates, item.flow))[1:]:
             if abs(flow) >= 1:
-                rows.append(dict(date=day, item=item.name, amount=round(float(flow), 2)))
-    return sorted(rows, key=lambda r: (r["date"], r["item"]))
+                held = hasattr(item, "balance")
+                action = ("Contribute to" if item.from_pay and flow < 0 else "Receive" if item.from_pay else
+                          "Pay" if item.debt or not held and flow < 0 else "Receive" if not held else
+                          "Move into" if flow < 0 else "Take out of")
+                sure = not held or item.debt and day in due and (
+                    getattr(item, "in_full", False) or -flow <= item.cost + 1)
+                rows.append(dict(date=day, action=action, item=item.name, amount=round(float(flow), 2),
+                                 income=item.from_pay and flow > 0, sure=bool(sure)))
+    return sorted(rows, key=lambda r: (r["date"], not r["income"], r["item"]))
 
 
-def warnings(db, plan, items, main):
+def warnings(db, plan, items, main, until):
     """Anything that would make a plan misleading."""
     today, found = date.today(), []
     for row in db.items(plan):
@@ -319,6 +341,12 @@ def warnings(db, plan, items, main):
                          f"{', '.join(words(g, kinds()[row['type']]) for g in gaps).lower()}.")
         elif row["id"] not in items:
             found.append(f"**{row['name']}** is left out because an item it depends on is.")
+    after = until + timedelta(days=1)
+    missed = [f"{i.name} (${i.cost:,.2f} on {short(i.first)})" for i in items.values()
+              if scheduled(i) and i.first and i.every is None and i.needs(after, after + relativedelta(years=1))]
+    if missed:
+        found.append(f"This plan ends before {', '.join(missed)}, so it doesn't save for that. Plan through that date to "
+                     "include it.")
     days, since = db.setting("reserve_days", 14), db.updated(main, "balance")
     kept = sum(getattr(i, "minimum", 0) or 0 for i in items.values())
     if kept < bills(items, 30):
@@ -336,17 +364,24 @@ def warnings(db, plan, items, main):
     return found
 
 
-def record(db, result, actual):
-    """Save what you did in your real plan: update balances, and mark today's due items as handled.
+def after_doing(db, result, actual):
+    """Your balances once you have done something. Saves nothing.
 
-    actual: {item_id: amount you put in}
+    actual: {item_id: amount you put in}. Returns the changed settings and the balances as rows.
     """
-    today, main, (_, items) = date.today(), result["main"], build(db)
-    changes = {i: new for i, amount in actual.items() if amount and (new := items[i].after(amount))}
-    changes[main] = items[main].after(result["from_pay"] - sum(actual.values()))
-    db.update(changes, "What you did")
+    main, (_, items) = result["main"], build(db)
+    changes = {main: items[main].after(result["from_pay"] - sum(actual.values()))}
+    changes |= {i: new for i, amount in actual.items() if amount and (new := items[i].after(amount))}
+    return changes, [dict(item=items[i].name, now=float(items[i].balance), after=float(new["balance"]))
+                     for i, new in changes.items() if "balance" in new]
+
+
+def record(db, result, actual):
+    """Save what you did in your real plan: update balances, and mark today's due items as handled."""
+    today, (_, items) = date.today(), build(db)
+    db.update(after_doing(db, result, actual)[0], "What you did")
     db.save_actual(result["run"], actual)
-    db.handle(db.handled(today) | {i for i, item in items.items() if due_on(item, today)}, today)
+    db.handle(db.handled(today) | {i for i, item in items.items() if due_on(item, today) and actual.get(i, 1)}, today)
 
 
 def past_forecasts(db):

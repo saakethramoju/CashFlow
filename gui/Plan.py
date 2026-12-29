@@ -7,14 +7,15 @@ import streamlit as st
 
 from cashflow import Accounts, Optimizers, Planner
 
-from .common import (CENTS, changed, count, current_plan, database, money, open_page, plan_through, saving, text,
+from .common import (CENTS, changed, count, current_plan, database, go_to, money, open_page, plan_through, saving, text,
                      what_if_banner)
 
 
 def page():
     db, plan = database(), current_plan()
     st.title("Plan")
-    st.write("Find out exactly what to pay, move, and keep today. CashFlow never moves money itself.")
+    st.write("Find out exactly what to pay, move, and keep today. Use it any day you like. CashFlow never moves money "
+             "itself.")
     what_if_banner(db, plan)
     if not ready(db, plan):
         return
@@ -44,6 +45,8 @@ def ready(db, plan):
                     open_page("money", "Items")
                 if st.button("Use an Excel file"):
                     open_page("money", "Excel file")
+                if st.button("Read the guide"):
+                    open_page("guide", "Start here")
         return False
     account = db.item(main, plan)
     if gaps := Planner.missing(account):
@@ -72,10 +75,12 @@ def balances(db, items, number):
             left.info(f"{count(waiting, 'new number')} came in from your bank data.", icon=":material/sync:")
             if right.button("Review", width="stretch"):
                 open_page("money", "Bank data")
+        st.write("These are the balances you last saved, plus interest since then. CashFlow can't see your bank, so "
+                 "correct any that are different now.")
         st.write("All checked today." if not age else
                  f"Some were last checked {count(age, 'day')} ago. Compare them with your accounts.")
         with st.expander("Show balances", expanded=age > 0):
-            st.caption("Type over anything that changed. Interest since you last checked is already added.")
+            st.caption("Type over anything that changed. Nothing is saved until you press a button below.")
             table = pd.DataFrame({
                 "Item": [i["name"] for i in rows],
                 "Balance": [items[i["id"]].balance if i["id"] in items and entered[i["id"]]
@@ -94,9 +99,13 @@ def balances(db, items, number):
             if new:
                 st.warning(f"You changed {count(sum(map(len, new.values())), 'number')}. Save to use "
                            f"{'it' if sum(map(len, new.values())) == 1 else 'them'} in your plan.", icon=":material/edit:")
+            buttons = st.container(horizontal=True)
+            if new and buttons.button("Try these without saving", help="Makes a what-if with these numbers. Your saved "
+                                                                       "balances stay as they are."):
+                try_out(db, rows, new)
             if new or age:
                 label = "Save my changes" if new else "Nothing changed. Mark all as checked today"
-                if st.button(label, type="primary" if new else "secondary"):
+                if buttons.button(label, type="primary" if new else "secondary"):
                     names = {i["id"]: i["name"] for i in rows}
                     said = ", ".join(f"{names[i]} {show_new(f)}" for i, f in new.items())
                     everything = changes(table.assign(Balance=None), edited)
@@ -105,6 +114,20 @@ def balances(db, items, number):
                                   "Plan")
                     st.session_state["balances-version"] = version + 1
                     st.rerun()
+
+
+def try_out(db, rows, new):
+    """Put different balances in a new what-if and switch to it."""
+    taken, name, n = {p["name"] for p in db.plans()}, "Different balances", 2
+    while name in taken:
+        name, n = f"Different balances {n}", n + 1
+    with saving(db, f"Made a what-if called {name}. Your saved balances didn't change."):
+        plan = db.add_plan(name)
+        for item in rows:
+            if item["id"] in new:
+                db.save_item(item["name"], item["type"], item["settings"] | new[item["id"]], item["id"], plan)
+    go_to(plan)
+    st.rerun()
 
 
 def changes(before, after):
@@ -172,25 +195,25 @@ def rules(db, plan):
     saved = db.setting("method", "max_savings", plan)
     accounts = {i["id"]: i["name"] for i in db.items() if i["type"] == "SavingsAccount"}
     old_main, old_days = Planner.main_account(db), db.setting("reserve_days", 14)
-    with st.expander(f"Rules it follows: keep {count(old_days, 'day')} of bills in {text(accounts.get(old_main, ''))}"):
-        method = saved
-        if len(methods) > 1:
-            method = st.selectbox("Goal", methods, format_func=Planner.words, key=f"goal-{plan}",
-                                  index=list(methods).index(saved) if saved in methods else 0)
-        st.write(f"**Its goal** is to make this as high as possible: {(inspect.getdoc(methods[method]) or '').lower()} "
-                 "Bills, required payments, and your minimums always come first.")
-        left, right = st.columns(2)
-        main = left.selectbox("Main account", list(accounts), index=list(accounts).index(old_main),
-                              format_func=accounts.get, help="Your pay arrives here and your bills are paid from here.")
-        days = right.number_input("Days of bills to keep in it", 0, 90, old_days,
-                                  help="Money for bills due this soon stays put. It doesn't count on paychecks that "
-                                       "haven't arrived.")
-        if (method, main, days) != (saved, old_main, old_days):
-            db.save_setting("method", method, plan)
-            db.save_setting("main", main)
-            db.save_setting("reserve_days", days)
-            changed()
-            st.rerun()
+    shared = "Change this in your real plan. What-ifs follow it." if plan is not None else None
+    left, right = st.columns(2)
+    main = left.selectbox("Main account", list(accounts), index=list(accounts).index(old_main),
+                          format_func=accounts.get, disabled=plan is not None,
+                          help=shared or "The account your pay goes into and your bills are paid from. Pick any of "
+                                         "your accounts.")
+    days = right.number_input("Days of bills to keep in it", 0, 90, old_days, disabled=plan is not None,
+                              help=shared or "Money for bills due this soon stays put. It doesn't count on paychecks "
+                                             "that haven't arrived. Enter 0 to turn this off.")
+    method = saved
+    if len(methods) > 1:
+        method = st.selectbox("Goal", methods, format_func=Planner.words, key=f"goal-{plan}",
+                              index=list(methods).index(saved) if saved in methods else 0)
+    if (method, main, days) != (saved, old_main, old_days):
+        db.save_setting("method", method, plan)
+        db.save_setting("main", main)
+        db.save_setting("reserve_days", days)
+        changed()
+        st.rerun()
 
 
 # ---- The plan ----
@@ -205,7 +228,7 @@ def show(db, plan, result, step):
         st.error(f"**Not enough money.** You would be short by up to {money(most)}, starting "
                  f"{Planner.short(day)}.", icon=":material/error:")
     keep, *others = result["rows"]
-    moves = sorted((r for r in others if r["action"]), key=lambda r: -r["amount"])
+    moves = sorted((r for r in others if r["action"]), key=lambda r: (r["signed"] > 0, -r["amount"]))  # money in first
     for r in [*moves, keep]:
         with st.container(border=True):
             left, right = st.columns([2, 7], vertical_alignment="center")
@@ -223,28 +246,52 @@ def show(db, plan, result, step):
                          hide_index=True, width="stretch", height="content")
     if plan is None and (moves or result["from_pay"]):
         did_it(db, result, moves, next(step))
+    coming_up(result)
     outlook(result)
 
 
 def did_it(db, result, moves, number):
     with st.container(border=True):
-        step_title(number, "Save what you did")
-        st.write("After you've moved the money, save it here so your balances stay right. Skip this if you didn't do "
-                 "anything yet.")
-        with st.expander("I did it"):
-            st.caption("Change any amount that was different, or enter 0 if you skipped it.")
-            with st.form("did", border=False):
-                actual = {r["id"]: (1 if r["signed"] > 0 else -1) * st.number_input(
-                    text(f"{r['action']} {r['item']}"), min_value=0.0, value=r["amount"], step=1.0, format="%.2f")
-                    for r in moves}
-                if st.form_submit_button("Save and update my balances", type="primary"):
-                    with saving(db) as note:
-                        Planner.record(db, result, actual)
-                        touched = [i for i in db.items() if i["id"] in {result["main"], *(k for k, v in actual.items() if v)}
-                                   and i["settings"].get("balance") is not None]
-                        note["text"] = "Saved. New balances: " + ", ".join(
-                            f"{i['name']} {money(i['settings']['balance'])}" for i in touched) + "."
-                    st.rerun()
+        step_title(number, "After you've moved the money, update your balances")
+        st.write("CashFlow can't see what you do at your bank. Enter what you really did, so your next plan starts from "
+                 "the right numbers. If you didn't do anything, leave this alone.")
+        boxes = st.columns(2)
+        actual = {r["id"]: (1 if r["signed"] > 0 else -1) * boxes[n % 2].number_input(
+            text(f"{r['action']} {r['item']}, $"), min_value=0.0, value=r["amount"], step=1.0, format="%.2f",
+            help="Change it if you moved a different amount. Enter 0 if you didn't do it.") for n, r in enumerate(moves)}
+        if moves and not any(actual.values()) and not result["from_pay"]:
+            st.caption("All zeros, so there is nothing to save.")
+            return
+        _, rows = Planner.after_doing(db, result, actual)
+        if result["from_pay"]:
+            st.caption(f"This includes {money(result['from_pay'])} of pay that arrives today.")
+        st.markdown("\n".join(["| Your saved balances | Now | After |", "|---|---|---|"] + [
+            f"| {text(r['item'])} | {money(r['now'])} | **{money(r['after'])}** |" for r in rows]))
+        if st.button("Save these balances", type="primary"):
+            with saving(db, "Saved. New balances: " + ", ".join(
+                    f"{r['item']} {money(r['after'])}" for r in rows) + "."):
+                Planner.record(db, result, actual)
+            st.rerun()
+
+
+def coming_up(result):
+    """What the plan expects later, and when to come back."""
+    st.header("What's coming next")
+    later = result["schedule"]
+    if not later:
+        st.write(f"Nothing else until {Planner.short(result['until'])}.")
+        return
+    pay = next((r for r in later if r["income"]), None)
+    back = pay or next((r for r in later if not r["sure"]), later[0])
+    st.write(f"Make your next plan around **{Planner.short(back['date'])}**"
+             + (f", when {text(pay['item'])} arrives" if pay else "") + ", or sooner if something changes. Until then, only "
+             "today's steps matter. These are here so nothing surprises you.")
+    table = pd.DataFrame([{"Date": r["date"], "What": f"{r['action']} {r['item']}", "Amount": abs(r["amount"]),
+                           "How sure": "Scheduled" if r["sure"] else "May change"} for r in later])
+    st.dataframe(table, hide_index=True, width="stretch", height="content" if len(table) <= 10 else 390,
+                 column_config={"Date": st.column_config.DateColumn(format="MMM D, YYYY"), "Amount": CENTS})
+    st.caption("**Scheduled** comes from the dates you entered. **May change** is what looks best right now, and each new "
+               "plan decides it again.")
 
 
 def outlook(result):
@@ -255,6 +302,13 @@ def outlook(result):
              "small number is the change from today.")
     b.metric("You owe", money(result["end_owe"], 0), money(result["end_owe"] - result["owe"], 0), delta_color="inverse")
     c.metric("Interest paid until then", money(result["interest"], 0))
+    with st.expander("How your net worth is added up"):
+        st.caption("Everything you own minus everything you owe, from the items on My money. Things you haven't added, "
+                   "such as a house or a car, aren't counted.")
+        lines = [f"| | Today | {Planner.short(result['until'])} |", "|---|---|---|"]
+        lines += [f"| {text(r['item'])} | {money(r['today'])} | {money(r['later'])} |" for r in result["worth"]]
+        lines += [f"| **Net worth** | **{money(now)}** | **{money(end)}** |"]
+        st.markdown("\n".join(lines))
     if result["cases"]:
         st.subheader("If things go differently")
         lines = ["| | Net worth | Today's steps |", "|---|---|---|", f"| What you expect | {money(end, 0)} | |"]
@@ -263,9 +317,3 @@ def outlook(result):
             for c in result["cases"]]
         st.markdown("\n".join(lines))
         st.caption("If today's steps stay the same, they don't depend on the guess. This table comes from a plugin.")
-    if result["schedule"]:
-        with st.expander("What it expects after today"):
-            st.caption("For information only. It changes each time you make a plan, so act only on today's steps. "
-                       "Amounts above zero come in, and amounts below zero go out.")
-            st.dataframe(pd.DataFrame(result["schedule"]).rename(columns=str.capitalize), hide_index=True,
-                         width="stretch", column_config={"Amount": CENTS})

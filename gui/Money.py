@@ -14,9 +14,10 @@ from . import BankData
 from .common import (count, current_plan, database, money, open_page, parts, saving, text, what_if_banner)
 
 GROUPS = {"Accounts": "Where your cash is.", "Income and taxes": "What you're paid, and what is taken out.",
-          "Bills and purchases": "Anything you pay for, once or on a schedule.",
-          "Debts": "Cards and loans you're paying off.", "Investments": "Money you're growing."}
-PARTS = {"Items": "Everything your plan knows about. Add, change, or remove anything here.",
+          "Bills and spending": "Rent, subscriptions, groceries, fun, travel, or one big purchase.",
+          "Debts": "Credit cards, and loans for school, a car, a home, or anything else.", "Investments": "Money you're growing."}
+PARTS = {"Items": "Everything in your real plan. Add one for each account, paycheck, bill, card, and loan, and as many of "
+                  "each kind as you like.",
          "Excel file": "Add or change many items at once in a spreadsheet.",
          "Bank data": "Get balances and transactions from your bank instead of typing them."}
 

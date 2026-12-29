@@ -20,7 +20,8 @@ folder where your data is kept.
    plan**. It lists what to pay, move, and keep today. Do it any day you like.
 3. Move the money yourself, then save what you did so your balances stay right.
 
-Every change shows what it saved, with an **Undo** button.
+Every change shows what it saved, with an **Undo** button. For every page, button, and example
+situation, read the [guide](GUIDE.md), which is also in the app.
 
 ## What-ifs
 
