@@ -14,20 +14,22 @@ streamlit run app.py
 It opens in your browser and runs only on your computer. The first time, choose the
 folder where your data is kept.
 
-1. **Items:** add your checking account, income, bills, debts, and savings, one at a
-   time or from an Excel file (in **Settings**).
-2. **Plan:** choose how far ahead to plan, then press **Optimize now**. It lists what
-   to pay, move, and keep today. Do it any day you like.
-3. Save what you actually did, and your balances and history update.
+1. **My money:** add your checking account, income, bills, debts, and savings, one at a
+   time, from an Excel file, or from your bank.
+2. **Plan:** check your balances, choose how far ahead to look, and press **Make my
+   plan**. It lists what to pay, move, and keep today. Do it any day you like.
+3. Move the money yourself, then save what you did so your balances stay right.
+
+Every change shows what it saved, with an **Undo** button.
 
 ## What-ifs
 
 A what-if is a copy of your plan that you can change freely: add, edit, or leave out
-any item, or pick a different goal. Make as many as you like, and **Compare** shows
-them side by side over any length of time.
+any item, or pick a different goal. Make as many as you like on the **What-ifs**
+page, and compare them side by side over any length of time.
 
 A what-if stores only what you changed, so it keeps up with your real balances. If you
-go through with one, **Make real** applies it to your real plan.
+go through with one, **Use it for real** puts it in your real plan.
 
 ## Plugins
 
@@ -47,8 +49,8 @@ works without any of them.
 | Good and bad markets | Shows how much each plan depends on investment returns | Nothing |
 | Predictions | Adds a **Forecast** page | About 2 years of history for some parts |
 
-The first two add an **Import** page. Match each outside account to an item once, and new
-balances wait there until you accept them. Keys are kept in your computer's own password
+The first two work in **My money**, under **Bank data**. Match each outside account to an
+item once, and new balances wait there until you accept them. Keys are kept in your computer's own password
 store, never in your data file or this repo.
 
 Plaid's Trial allows 10 connections in total, and removing one doesn't free it up. Start
@@ -76,10 +78,10 @@ This repo holds only code. Everything you enter is saved in one file, `cashflow.
 in the folder you chose. Nothing is sent anywhere unless you turn on a plugin marked
 **Uses the internet**, and each one says who it contacts.
 
-- Every balance, rate, and amount you save is kept with its date, along with what each
-  plan advised and what you did. **History** charts it and exports it to Excel.
-- **Settings** shows the folder, moves you to another one, and saves backup copies. A copy
-  also goes in its `backups` folder each day you open the app, and the last 30 are kept.
+- **History** keeps every number you change, with its date and where you saved it. You can
+  fix or delete any entry. It also keeps each day's latest plan and what you did.
+- **My data** lists everything that is saved. It can go back to any of the last 30 days
+  you opened the app, or move your data to another folder.
 - Only two things are kept outside the folder: its location, in `~/.cashflow/location.txt`,
   and plugin keys, in your computer's password store.
 
@@ -147,7 +149,8 @@ class SpendLess(Plugin):
 
     cut: how much to cut
     """
-    label, group = "Spend less", "Planning help"
+    label, group = "Spend less", "Get more from your plan"
+    where = ("plan", None, "Go to Plan")
 
     def __init__(self, db, cut: Rate = 0.10):
         self.setup()
@@ -162,13 +165,15 @@ class SpendLess(Plugin):
 
 `cashflow/Plugin.py` lists everything a plugin can do: bring in data, suggest items,
 change items before each plan, or add cases like this one. Label a setting `Secret` to
-keep it in the password store. Set `online` to who it contacts if it uses the internet.
+keep it in the password store. Set `online` to who it contacts if it uses the internet,
+and `effect` if it can change your plan.
 
 ## Add your own goal
 
 Create `cashflow/Optimizers/less_debt.py`, then add
 `from .less_debt import less_debt` to `cashflow/Optimizers/__init__.py`. It returns
-the score to maximize, and you can pick it in **Settings**.
+the score to maximize, and you can pick it on **Plan**, under the rules
+it follows.
 
 ```python
 import cvxpy as cp

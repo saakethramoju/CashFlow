@@ -1,35 +1,40 @@
-"""What-ifs, side by side."""
+"""Create what-ifs, and see them side by side."""
 import altair as alt
 import pandas as pd
 import streamlit as st
 
 from cashflow import Planner
 
-from .common import (CENTS, COLORS, changed, database, go_to, money, new_what_if, plan_name,
-                     plan_through, text)
+from .common import (CENTS, COLORS, database, go_to, money, open_page, plan_name, plan_through,
+                     saving, text)
 
 
 def page():
     db = database()
-    st.title("Compare plans")
-    st.write("Try any change without touching your real plan: a purchase, a new job, a different "
-             "goal, an emergency. Then see how the plans differ.")
+    st.title("What-ifs")
+    st.write("Try any change safely, such as a purchase, a new job, or an emergency, and see how it would turn out. A "
+             "what-if is a copy of your plan. Changing it never touches your real one.")
+    if Planner.main_account(db) is None:
+        st.info("Add your real items first, so there is something to copy.")
+        if st.button("Add your items", type="primary"):
+            open_page("money", "Items")
+        return
+    st.subheader("Your what-ifs")
+    if db.plans():
+        with st.container(border=True):
+            for plan in db.plans():
+                manage(db, plan)
     if st.button("New what-if", type="primary" if not db.plans() else "secondary", icon=":material/add:"):
         new_what_if(db)
     if not db.plans():
         return
 
-    with st.container(border=True):
-        for plan in db.plans():
-            manage(db, plan)
-
-    if Planner.main_account(db) is None:
-        return
+    st.subheader("Compare them")
     with st.container(border=True):
         ids = [None, *(p["id"] for p in db.plans())]
-        chosen = st.multiselect("Plans to compare", ids, default=ids[:5], max_selections=len(COLORS),
+        chosen = st.multiselect("Which ones?", ids, default=ids[:5], max_selections=len(COLORS),
                                 format_func=lambda i: plan_name(db, i))
-        until = plan_through(db, None, "compare")
+        until = plan_through(db, None, "compare", "How far ahead?")
         pressed = st.button("Compare", type="primary", disabled=not chosen)
     if pressed:
         results, bar = {}, st.progress(0.0)
@@ -47,35 +52,56 @@ def page():
 
 
 def manage(db, plan):
-    name, *buttons = st.columns([5, 2, 2, 2], vertical_alignment="center")
-    count = sum(bool(i["status"]) for i in db.items(plan["id"], closed=True))
-    name.markdown(f"**{text(plan['name'])}** · {count} change{'s' * (count != 1)}")
-    if buttons[0].button("Open", key=f"open{plan['id']}", width="stretch"):
+    name, *buttons = st.columns([4, 2, 3, 2], vertical_alignment="center")
+    different = [i["name"] for i in db.items(plan["id"], closed=True) if i["status"]]
+    name.markdown(f"**{text(plan['name'])}**  \n:gray[" + (
+        f"Changes {text(', '.join(different[:4]))}{' and more' * (len(different) > 4)}" if different else
+        "Same as your real plan so far") + "]")
+    if buttons[0].button("Change it", key=f"open{plan['id']}", width="stretch",
+                         help="Opens it on My money, where you can add, edit, or leave out items."):
         go_to(plan["id"])
-        st.session_state["go_page"] = "items"
-        st.rerun()
-    with buttons[1].popover("Make real", width="stretch"):
-        st.write("Apply its changes to your real plan. The what-if is then removed.")
-        if st.button("Apply to my real plan", key=f"real{plan['id']}"):
-            db.make_real(plan["id"])
+        open_page("money")
+    with buttons[1].popover("Use it for real", width="stretch"):
+        st.write("This puts its changes in your real plan and removes the what-if.")
+        if st.button("Change my real plan", key=f"real{plan['id']}"):
+            with saving(db, f"Your real plan now includes the changes from {plan['name']}."):
+                db.make_real(plan["id"])
             leave(plan["id"])
-    with buttons[2].popover("Delete", width="stretch"):
-        st.write("This removes the what-if. Your real plan stays the same.")
-        if st.button("Delete this what-if", key=f"delete{plan['id']}"):
+    if buttons[2].button("Delete", key=f"delete{plan['id']}", width="stretch"):
+        with saving(db, f"Deleted the what-if {plan['name']}. Your real plan didn't change."):
             db.delete_plan(plan["id"])
-            leave(plan["id"])
+        leave(plan["id"])
 
 
 def leave(plan):
     if st.session_state.get("plan") == plan:
         go_to(None)
-    changed()
     st.rerun()
+
+
+@st.dialog("New what-if")
+def new_what_if(db):
+    st.write("It starts as a copy. Then you change whatever you like. Anything you don't change keeps following "
+             "your real numbers.")
+    with st.form("new-what-if", border=False):
+        name = st.text_input("Name", placeholder="Such as: move to a bigger apartment")
+        options = {None: "My real plan"} | {p["id"]: p["name"] for p in db.plans()}
+        like = st.selectbox("Copy from", options, format_func=options.get)
+        if st.form_submit_button("Create it", type="primary"):
+            try:
+                if not name.strip():
+                    raise ValueError("Give it a name.")
+                with saving(db, f"Created {name.strip()}. Now change anything you like below."):
+                    go_to(db.add_plan(name.strip(), like))
+            except ValueError as problem:
+                st.error(str(problem))
+            else:
+                open_page("money")
 
 
 def show(results):
     until = next(iter(results.values()))["until"]
-    st.header(f"By {Planner.short(until)}")
+    st.subheader(f"How each one ends up by {Planner.short(until)}")
 
     def when(r):
         return f"Short from {Planner.short(r['short'][0])}" if r["short"] else "Yes"

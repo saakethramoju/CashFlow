@@ -10,14 +10,14 @@ STEPS = {"3 months": 0.25, "6 months": 0.5, "1 year": 1, "2 years": 2, "3 years"
 
 
 class RateOutlook(Plugin):
-    """Lets your savings rates rise or fall in long plans, the way the bond market expects.
-
-    Longer Treasury rates show roughly where investors think short rates are heading. It is a
-    guess that changes daily, and it assumes no change after 3 years. Needs US Treasury rates.
+    """Without this, your plan assumes your savings rates never change. With it, they rise or fall in
+    the plan the way the bond market expects. It is a guess, and it only matters for plans longer than
+    a few months.
 
     follows: how much of a market change your savings rates copy. 100% means all of it
     """
-    label, group = "Expected savings rates", "Planning help"
+    label, group = "Expected savings rates", "Get more from your plan"
+    effect, where, needs = "Changes your plan", ("plan", None, "Go to Plan"), "Treasury"
 
     def __init__(self, db, follows: Rate = 1):
         self.setup()
@@ -45,6 +45,6 @@ class RateOutlook(Plugin):
     def status(self):
         changes = list(self.changes().items())
         if not changes:
-            return "Turn on US Treasury rates and update them first."
+            return ""
         return "Expected change in short rates: " + ", ".join(
             f"{x * 100:+.2f} points by {day:%b %Y}" for day, x in changes[2:]) + "."

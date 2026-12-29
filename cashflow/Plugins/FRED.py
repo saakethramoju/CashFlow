@@ -7,13 +7,15 @@ URL = "https://api.stlouisfed.org/fred/series"
 
 
 class FRED(Plugin):
-    """Thousands of rates, prices, and market indexes from the Federal Reserve Bank of St. Louis.
+    """Saves any rates, prices, or market indexes you choose from the Federal Reserve's free database, to
+    chart and predict. Most people can skip it, because US Treasury rates covers the basics.
 
     key: free, from fredaccount.stlouisfed.org/apikeys
     series: the codes to follow, separated by commas. The defaults are the Fed's rate,
         the average savings account rate, consumer prices, and the S&P 500
     """
-    label, group = "FRED economic data", "Market rates"
+    label, group = "FRED economic data", "Follow rates and markets"
+    where = ("forecast", "Rates and markets", "See the chart")
     refresh, online = 1, "the Federal Reserve Bank of St. Louis"
     notice = ("This product uses the FRED® API but is not endorsed or certified by the Federal Reserve "
               "Bank of St. Louis. By using it, you agree to the "
@@ -33,6 +35,9 @@ class FRED(Plugin):
             self.db.save_rates([(title, p["date"], float(p["value"])) for p in points["observations"]
                                 if p["value"] != "."])  # "." means no value that day
         return f"Updated {len(codes)} series from FRED."
+
+    def status(self):
+        return "Working. Its series are on the Forecast page." if self.key else ""
 
     def _ask(self, path, code, **options):
         reply = self.get(URL + path, params=dict(series_id=code, api_key=self.key, file_type="json", **options))

@@ -41,7 +41,7 @@ def accept(db, chosen):
     """Put these numbers in your real plan, dated when they were true."""
     for p in chosen:
         day = p["time"][:10]
-        db.update({p["item_id"]: {p["field"]: p["new"]}},
+        db.update({p["item_id"]: {p["field"]: p["new"]}}, "Bank data",
                   None if day == date.today().isoformat() else f"{day}T23:59:59")
 
 

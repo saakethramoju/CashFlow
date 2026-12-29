@@ -5,37 +5,39 @@ import pandas as pd
 import streamlit as st
 
 from cashflow import Accounts, Planner
-from cashflow.Plugin import active
+from cashflow.Plugin import active, available, save_state, state
 
-from .common import CENTS, changed, database, money, text
-from .Items import edit
+from .common import CENTS, count, money, saving, text
 
 NOTHING = "Not matched"
 
 
-def page():
-    db = database()
-    st.title("Import")
-    st.write("Bring in balances and transactions, then match each account to one of your items. Nothing in "
-             "your plan changes until you accept it.")
-    if done := st.session_state.pop("imported", None):
-        st.success(text(done))
+def show(db, edit):
+    """edit: opens the form for an item (see Money)."""
+    on = [name for name, cls in available().items() if hasattr(cls, "read") or hasattr(cls, "connect")]
+    if not any(state(db, name)["on"] for name in on):
+        st.write("Pick how you'd like to do it. You can change this later in Plugins.")
+        for name in on:
+            cls = available()[name]
+            with st.container(border=True):
+                left, right = st.columns([5, 1], vertical_alignment="center")
+                left.markdown(f"**{cls.label}**  \n{text(Planner.about(cls)[0])}")
+                if right.button("Use this", key=f"use-{name}", width="stretch"):
+                    save_state(db, name, on=True)
+                    st.rerun()
+        return
+    st.write("How it works: bring in data, match each account to one of your items once, then accept its new numbers. "
+             "Your plan doesn't change until you accept.")
     review(db)
-    for plugin in active(db, "connect"):
-        connections(plugin)
     for plugin in active(db, "read"):
         files(db, plugin)
-    accounts(db)
+    for plugin in active(db, "connect"):
+        connections(db, plugin)
+    accounts(db, edit)
     recent(db)
 
 
-def finish(message):
-    st.session_state["imported"] = message
-    changed()
-    st.rerun()
-
-
-def show(field, value):
+def as_words(field, value):
     if value is None:
         return "Empty"
     return f"{value:.2%}" if field == "rate" else str(value) if field == "first" else f"${value:,.2f}"
@@ -48,20 +50,23 @@ def review(db):
     with st.container(border=True):
         st.subheader("New numbers to check")
         table = pd.DataFrame([{"Use": True, "Item": p["item"], "What": Planner.words(p["field"]),
-                               "In your plan": show(p["field"], p["old"]), "New": show(p["field"], p["new"]),
+                               "In your plan": as_words(p["field"], p["old"]), "New": as_words(p["field"], p["new"]),
                                "As of": date.fromisoformat(p["time"][:10])} for p in waiting])
         chosen = st.data_editor(table, hide_index=True, width="stretch", height="content",
                                 disabled=[c for c in table if c != "Use"], key=f"review-{len(waiting)}")
         st.caption("Clear a box to keep your own number.")
-        if st.button("Save", type="primary"):
-            use = [p for p, yes in zip(waiting, chosen["Use"]) if yes]
-            Accounts.accept(db, use)
-            Accounts.dismiss(db, waiting)
-            finish(f"Updated {len(use)} number{'s' * (len(use) != 1)} in your plan.")
+        use = [p for p, yes in zip(waiting, chosen["Use"]) if yes]
+        if st.button(f"Use {count(len(use), 'new number')}" if use else "Keep all of mine", type="primary"):
+            with saving(db, f"Your plan now uses {count(len(use), 'new number')}: " + ", ".join(
+                    f"{p['item']} {Planner.words(p['field']).lower()} {as_words(p['field'], p['new'])}" for p in use) + "."
+                    if use else "Kept your own numbers."):
+                Accounts.accept(db, use)
+                Accounts.dismiss(db, waiting)
+            st.rerun()
 
 
-def connections(plugin):
-    st.header(plugin.label)
+def connections(db, plugin):
+    st.subheader(plugin.label)
     try:
         for c in plugin.connections():
             name, again, off = st.columns([5, 2, 2], vertical_alignment="center")
@@ -71,12 +76,13 @@ def connections(plugin):
             with off.popover("Disconnect", width="stretch"):
                 st.write("This stops new data from this bank. It doesn't give back a slot on a free plan.")
                 if st.button("Disconnect this bank", key=f"off-{c['id']}"):
-                    plugin.disconnect(c)
-                    finish(f"{c['name']} is disconnected.")
+                    plugin.disconnect(c)  # can't be undone, so no Undo button
+                    st.rerun()
         with st.container(horizontal=True, vertical_alignment="bottom"):
             if plugin.connections() and st.button("Update now", type="primary", icon=":material/sync:"):
-                with st.spinner("Getting your latest balances and transactions"):
-                    finish(plugin.update())
+                with st.spinner("Getting your latest balances and transactions"), saving(db) as note:
+                    note["text"] = plugin.update()
+                st.rerun()
             kind = st.selectbox("Add a connection", list(plugin.kinds), width=220)
             if st.button("Connect", icon=":material/add_link:"):
                 st.session_state["sign-in"] = plugin.connect(kind)
@@ -88,15 +94,16 @@ def connections(plugin):
                     st.link_button("Open the sign-in page", address, icon=":material/open_in_new:")
                     if st.button("I'm done", type="primary"):
                         with st.spinner("Getting your accounts"):
-                            message = plugin.finish()
+                            plugin.finish()
                         del st.session_state["sign-in"]
-                        finish(message)
+                        st.rerun()
     except ValueError as problem:
         st.error(text(str(problem)))
 
 
 def files(db, plugin):
-    st.header(plugin.label)
+    st.subheader("Load a bank file")
+    st.caption("On your bank's website, look for \"Download activity\" and choose CSV, OFX, or QFX.")
     file = st.file_uploader("File from your bank or card", type=["csv", "ofx", "qfx", "qbo"],
                             key=f"bank{st.session_state.get('bank-files', 0)}")
     if not file:
@@ -114,9 +121,11 @@ def files(db, plugin):
         st.dataframe(preview, hide_index=True, width="stretch", column_config={"Amount": CENTS})
         st.caption("Money in is above zero, and spending is below zero. If that's backward here, fix it above.")
         if st.button("Load this file", type="primary"):
-            new = sum(plugin.save(s) for s in statements)
+            with saving(db) as note:
+                new = sum(plugin.save(s) for s in statements)
+                note["text"] = f"Loaded {count(new, 'new transaction')} from {file.name}. Repeats were skipped."
             st.session_state["bank-files"] = st.session_state.get("bank-files", 0) + 1
-            finish(f"Loaded {new} new transaction{'s' * (new != 1)}.")
+            st.rerun()
     except ValueError as problem:
         st.error(text(str(problem)))
 
@@ -162,12 +171,13 @@ def columns(db, plugin, file):
     return [statement]
 
 
-def accounts(db):
+def accounts(db, edit):
     found = db.accounts()
     if not found:
         return
-    st.header("Your accounts")
-    st.caption("Match each one to an item, so its balance can update your plan.")
+    st.subheader("Match accounts to your items")
+    st.caption("Tell CashFlow which item each outside account is, once. After that, its new balances show up above "
+               "for you to accept. Press + if it isn't one of your items yet.")
     items = {i["id"]: i for i in db.items() if "balance" in Planner.fields(Planner.kinds()[i["type"]])}
     kinds = Planner.kinds()
     with st.container(border=True):
@@ -195,7 +205,8 @@ def accounts(db):
             with off.popover("", icon=":material/delete:"):
                 st.write("This removes the account and its transactions from CashFlow. Your items stay.")
                 if st.button("Remove", key=f"remove-{a['id']}"):
-                    db.delete_account(a["id"])
+                    with saving(db, f"Removed {a['name']} and its transactions."):
+                        db.delete_account(a["id"])
                     st.rerun()
 
 
@@ -203,7 +214,7 @@ def recent(db):
     rows = Accounts.transactions(db)
     if not rows:
         return
-    with st.expander(f"Transactions ({len(rows):,})"):
+    with st.expander(f"See all {count(len(rows), 'transaction')}"):
         frame = pd.DataFrame(rows[::-1])[["date", "account", "name", "amount"]]
         st.dataframe(frame.rename(columns={"name": "description"}).rename(columns=str.capitalize),
                      hide_index=True, width="stretch", column_config={"Amount": CENTS})

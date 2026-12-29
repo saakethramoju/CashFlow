@@ -3,11 +3,19 @@ from cashflow.Plugin import Plugin
 
 
 class RepeatingBills(Plugin):
-    """Looks through your transactions for bills and paychecks that repeat, and offers to add them."""
-    label, group = "Find repeating bills and pay", "Planning help"
+    """Looks through your bank transactions for bills and paychecks that repeat, and offers to add them
+    to your items. You approve each one."""
+    label, group = "Find repeating bills and pay", "Get more from your plan"
+    effect, where = "Asks you first", ("money", "Items", "See suggestions")
 
     def __init__(self, db):
         self.setup()
+
+    def status(self):
+        if not transactions(self.db):
+            return "Waiting for transactions. Load a bank file or connect a bank first."
+        n = len(self.suggest())
+        return f"{n} suggestion{'s' * (n != 1)} found."
 
     def suggest(self):
         known, items = costs(self.db), self.db.items(closed=True)

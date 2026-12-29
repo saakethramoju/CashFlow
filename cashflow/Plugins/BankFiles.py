@@ -20,14 +20,19 @@ COLUMNS = {
 
 
 class BankFiles(Plugin):
-    """Loads files you download from a bank or card: CSV, OFX, QFX, or QBO.
-
-    Loading the same days twice is fine, because repeats are skipped.
+    """Reads the transaction files you can download from your bank or card's website (CSV, OFX, QFX, or
+    QBO). It updates balances and gives other plugins transactions to learn from.
     """
-    label, group = "Bank files", "Bring in data"
+    label, group = "Bank files", "Bring in your bank data"
+    effect, where = "Asks you first", ("money", "Bank data", "Open Bank data")
 
     def __init__(self, db):
         self.setup()
+
+    def status(self):
+        row, = self.db.query("SELECT COUNT(*) AS n, MAX(t.date) AS last FROM transactions t JOIN accounts a "
+                             "ON a.id = t.account_id WHERE a.source = 'File'")
+        return f"{row['n']:,} transactions loaded, through {row['last']}." if row["n"] else "Ready for your first file."
 
     # Both kinds of file become statements:
     # dict(key, name, debt, balance, time, rows=[(key, date, amount, name)]), + is money into the account

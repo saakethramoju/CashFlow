@@ -6,27 +6,38 @@ import streamlit as st
 from cashflow import Forecast, Planner
 from cashflow.Plugin import active
 
-from .common import CENTS, COLORS, current_plan, database, money, plan_through, text, what_if_banner
+from .common import (CENTS, COLORS, current_plan, database, money, open_page, parts, plan_through, text,
+                     what_if_banner)
+
+PARTS = {"My net worth": "How much you could end up with, from a bad outcome to a good one.",
+         "Rates and markets": "Where interest rates, markets, or your own numbers could go next.",
+         "Were past plans right?": "What earlier plans expected, next to what really happened."}
 
 
 def page():
     db, plan = database(), current_plan()
     st.title("Forecast")
-    what_if_banner(db, plan)
+    st.write("Educated guesses about the future. Nothing here changes your plan or gets saved.")
     plugin, = active(db, "predict")
-    if Planner.main_account(db, plan) is None:
+    chosen = parts("forecast", PARTS)
+    if chosen == "Rates and markets":
+        one_number(plugin)
+    elif chosen == "Were past plans right?":
+        looking_back(db)
+    elif Planner.main_account(db, plan) is None:
         st.info("Add your items first.")
-        return
-    your_money(db, plan, plugin)
-    one_number(plugin)
-    looking_back(db)
+        if st.button("Add your items", type="primary"):
+            open_page("money", "Items")
+    else:
+        what_if_banner(db, plan)
+        your_money(db, plan, plugin)
 
 
 def your_money(db, plan, plugin):
-    st.header("Your net worth")
     with st.container(border=True):
-        until = plan_through(db, plan, "forecast")
-        pressed = st.button("Predict", type="primary", key="predict-money")
+        until = plan_through(db, plan, "forecast", "How far ahead?")
+        pressed = st.button("Show my range", type="primary", key="predict-money")
+        st.caption("This plays out your plan 2,000 times, with different luck each time.")
     kept = st.session_state.setdefault("results", {})
     if pressed:
         try:
@@ -58,26 +69,37 @@ def your_money(db, plan, plugin):
 
 
 def one_number(plugin):
-    st.header("Rates, markets, and your own numbers")
     series = plugin.series()
     if not series:
-        st.info("This needs about 2 years of history. Turn on **US Treasury rates** or **US stock market history** "
-                "in Plugins to start now. Your own balances and spending join as they build up.")
+        st.info("There's nothing to predict yet, because this needs about 2 years of history. **US Treasury rates** "
+                "and **US stock market history** bring their own. Your balances and spending join as they build up.")
+        if st.button("Go to Plugins", type="primary"):
+            open_page("plugins")
         return
     first = "Treasury 3 months"
     left, right = st.columns([3, 1], vertical_alignment="bottom")
-    name = left.selectbox("Predict", list(series), index=list(series).index(first) if first in series else 0)
+    name = left.selectbox("Which number?", list(series), index=list(series).index(first) if first in series else 0)
     months = right.number_input("Months ahead", 1, 24, 12)
     values, start, unit = series[name]
     key = ("number", name, months, len(values), plugin.neural_network, plugin.chronos)
     kept = st.session_state.setdefault("predictions", {})
-    if st.button("Predict", type="primary", key="predict-number"):
+    form = {"%": ".2f", "$": "$,.0f", "": ",.2f"}[unit]
+    month = pd.Timestamp(start // 12, start % 12 + 1, 1)
+    pressed = st.button("Predict it", type="primary", key="predict-number")
+    st.caption("Several methods try to predict parts of the past they haven't seen. The best one makes the prediction, "
+               "but only if it beats assuming nothing changes. This takes up to a minute.")
+    if pressed:
         try:
-            with st.spinner("Testing each method on the past. This takes up to a minute."):
+            with st.spinner("Testing each method on the past"):
                 kept[key] = plugin.predict(name, months)
         except ValueError as problem:
             st.error(str(problem))
     if key not in kept:
+        so_far = pd.DataFrame({"Date": pd.date_range(month, periods=len(values), freq="MS"), "Net worth": values}).tail(120)
+        st.altair_chart(alt.Chart(so_far, title="So far").mark_line(strokeWidth=2, color=COLORS[0]).encode(
+            x=alt.X("Date:T", title=None), y=alt.Y("Net worth:Q", title=None, axis=alt.Axis(format=form),
+                                                  scale=alt.Scale(zero=False)),
+            tooltip=[alt.Tooltip("Date:T"), alt.Tooltip("Net worth:Q", title="Value", format=form)]))
         return
     r = kept[key]
 
@@ -90,12 +112,11 @@ def one_number(plugin):
              "matters here." if r["best"] == Forecast.STEADY else
              f"From **{r['best'].lower() if r['best'] == 'Average change' else r['best']}**, which came closest to "
              f"what really happened in {r['tests']} tests on the past.")
-    month = pd.Timestamp(start // 12, start % 12 + 1, 1)
     dates = pd.date_range(month, periods=len(values) + r["months"], freq="MS")
     past = pd.DataFrame({"Date": dates[:len(values)], "Net worth": values}).tail(60)
     future = pd.DataFrame({"Date": dates[len(values) - 1:], "Net worth": [values[-1], *r["middle"]],
                            "low": [values[-1], *r["low"]], "high": [values[-1], *r["high"]]})
-    band(future, {"%": ".2f", "$": "$,.0f", "": ",.2f"}[unit], "Shaded: wide enough for 8 in 10 of its past misses", past)
+    band(future, form, "Shaded: wide enough for 8 in 10 of its past misses", past)
 
     with st.expander("How each method did"):
         st.caption("How much closer each one came than assuming no change, over the same past months. Below zero is worse.")
@@ -123,11 +144,10 @@ def band(future, form, note, past=None):
 
 
 def looking_back(db):
-    st.header("How past plans did")
     rows = Planner.past_forecasts(db)
     if not rows:
-        st.caption("Every plan you make saves what it expects your net worth to be. A week or more later, once you "
-                   "update your balances, this compares the two.")
+        st.info("Nothing to compare yet. Each plan you make remembers the net worth it expected. This fills in once "
+                "you save new balances at least a week after making a plan.")
         return
     frame = pd.DataFrame(rows[::-1])
     frame["difference"] = frame["actual"] - frame["expected"]

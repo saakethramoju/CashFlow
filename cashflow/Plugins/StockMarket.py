@@ -9,11 +9,11 @@ RETURNS, GROWTH = "US stock market, monthly return (%)", "US stock market, value
 
 
 class StockMarket(Plugin):
-    """Every month of the US stock market since 1926, dividends included, crashes and all.
-
-    Predictions use it for realistic ups and downs. No account or key needed.
+    """Saves every month of the US stock market since 1926, crashes and all. The Forecast page uses it to
+    show how much your investments could realistically rise or fall. No account or key needed.
     """
-    label, group = "US stock market history", "Market rates"
+    label, group = "US stock market history", "Follow rates and markets"
+    where = ("forecast", "Rates and markets", "See the chart")
     refresh, online = 7, "Dartmouth College"
     notice = "Source: Kenneth R. French Data Library."
 
@@ -45,4 +45,4 @@ class StockMarket(Plugin):
 
     def status(self):
         row, = self.db.query("SELECT COUNT(*) AS n, MAX(date) AS last FROM rates WHERE name = ?", RETURNS)
-        return f"{row['n']:,} months, through {row['last'][:7]}." if row["n"] else ""
+        return f"{row['n']:,} months saved, through {row['last'][:7]}." if row["n"] else ""

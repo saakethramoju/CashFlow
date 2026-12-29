@@ -20,6 +20,9 @@ class Plugin:
     status()        a sentence for the Plugins page
     """
     label, group = None, "Other"
+    effect = "Information only"  # or "Asks you first", or "Changes your plan"
+    where = None  # where its results show up: (page, part of that page, words for the button)
+    needs = None  # another plugin it can't work without
     refresh = None  # run update() by itself every this many days
     online = None  # who it contacts, for anything that uses the internet
     notice = None  # text its provider requires

@@ -1,11 +1,41 @@
-"""Everything you have saved over time."""
+"""What you saved: over time, entry by entry, and plan by plan."""
+from datetime import date, datetime
+
 import altair as alt
 import pandas as pd
 import streamlit as st
 
 from cashflow import Planner, Workbook
+from cashflow.Item import Rate
 
-from .common import CENTS, COLORS, database
+from .common import CENTS, COLORS, count, database, money, open_page, parts, saving
+
+PARTS = {"Over time": "How your net worth and each item have changed.",
+         "Every saved number": "Every number you've saved, newest first. Fix or delete anything that's wrong.",
+         "Past plans": "What each plan told you to do, and what you said you did."}
+
+
+def page():
+    db = database()
+    st.title("History")
+    st.write("A record of your real plan. What-ifs are never saved here.")
+    history = Planner.history(db)
+    if not history:
+        st.info("Your history starts when you save your first item.")
+        if st.button("Add your items", type="primary"):
+            open_page("money", "Items")
+        return
+    advice = past_advice(db)
+    chosen = parts("history", PARTS)
+    if chosen == "Over time":
+        over_time(db, history)
+    elif chosen == "Every saved number":
+        entries(db, history)
+    else:
+        plans(db, advice)
+    st.divider()
+    st.download_button("Download all of this as an Excel file", Workbook.write_history(history, advice),
+                       "CashFlow history.xlsx", icon=":material/download:")
 
 
 def line(frame, title, form, colors, points=True):
@@ -19,63 +49,116 @@ def line(frame, title, form, colors, points=True):
         tooltip=["Line", alt.Tooltip("Date:T"), alt.Tooltip("Value:Q", format=form)]))
 
 
-def page():
-    db = database()
-    st.title("History")
-    st.write("Every number you save is kept with its date, so old values stay when you enter new ones. This "
-             "shows your real plan, not what-ifs.")
-    history = Planner.history(db)
-    if not history:
-        st.info("Your history starts when you add your first item.")
-        return
-
+def over_time(db, history):
     worth = pd.DataFrame.from_dict(Planner.worth_history(db), orient="index")
     if not worth.empty:
         worth.index = pd.to_datetime(worth.index)
         worth["Net worth"] = worth["You own"] - worth["You owe"]
-        line(worth, "What you own and owe", "$,.0f", COLORS[:3])
         if len(worth) == 1:
-            st.caption("There is one day so far. Lines appear as you update your balances.")
-
-    st.subheader("One item over time")
+            row = worth.iloc[-1]
+            for column, name in zip(st.columns(3), ("Net worth", "You own", "You owe")):
+                column.metric(name, money(row[name], 0))
+            st.caption("This is your first day. It becomes a chart once you save balances on another day.")
+        else:
+            line(worth, "What you own and owe", "$,.0f", COLORS[:3])
     items = {}
     for h in history:
         if h["field"] in ("balance", "roth_balance", "value", "rate"):
             items.setdefault(h["item"], {}).setdefault(h["field"], []).append(h)
     if items:
+        st.subheader("One item")
         left, right = st.columns(2)
         name = left.selectbox("Item", items)
-        field = right.selectbox("Show", items[name], format_func=Planner.words)
+        field = right.selectbox("Show its", items[name], format_func=Planner.words)
         series = pd.DataFrame(items[name][field])
         series = series.groupby(pd.to_datetime(series["time"]).dt.normalize())["value"].last()
         line(series.to_frame(f"{name}"), Planner.words(field), ".2%" if field == "rate" else "$,.2f",
              COLORS[:1])
 
-    rates = [r["name"] for r in db.query("SELECT DISTINCT name FROM rates ORDER BY name")]
-    if rates:
-        st.subheader("Market rates")
-        first = "Treasury 3 months" if "Treasury 3 months" in rates else rates[0]
-        name = st.selectbox("Rate or index", rates, index=rates.index(first))
-        frame = pd.DataFrame(db.query("SELECT date, value FROM rates WHERE name = ? ORDER BY date", name))
-        frame = frame.set_index(pd.to_datetime(frame["date"]))[["value"]].rename(columns={"value": name})
-        line(frame, name, ",.2f", COLORS[:1], points=False)
 
-    runs = db.query("SELECT * FROM runs ORDER BY id DESC")
+def entries(db, history):
+    shares = {(i["id"], f) for i in db.items(closed=True)
+              for f, (kind, _) in Planner.fields(Planner.kinds()[i["type"]]).items() if kind is Rate}
+
+    def percent(h):
+        return (h["id"], h["field"]) in shares
+
+    st.markdown("- **To fix a number,** double-click its value or date, type the right one, then press Save.\n"
+                "- **To remove an entry,** tick Delete, then press Save.\n"
+                "- Your plan uses the entries marked **In use**, so fixing one of those also fixes your plan.")
+    history = [h for h in history if h["field"] != "closed"]
+    names = list(dict.fromkeys(h["item"] for h in history))
+    name = st.selectbox("Show", [None, *sorted(names)], format_func=lambda n: n or "All items")
+    latest = {(h["id"], h["field"]): h["entry"] for h in history}
+    rows = [h for h in history[::-1] if name in (None, h["item"])]
+    table = pd.DataFrame({
+        "Saved on": [datetime.fromisoformat(h["time"]) for h in rows], "Item": [h["item"] for h in rows],
+        "Number": [Planner.words(h["field"]) + (", %" if percent(h) else "") for h in rows],
+        "Value": [round(h["value"] * (100 if percent(h) else 1), 4) for h in rows],
+        "Saved from": [h["source"] for h in rows],
+        "In use": [latest[h["id"], h["field"]] == h["entry"] for h in rows], "Delete": False},
+        index=[h["entry"] for h in rows])
+    version = st.session_state.get("entries-version", 0)
+    edited = st.data_editor(
+        table, hide_index=True, width="stretch", height=min(38 + 35 * len(rows), 560),
+        key=f"entries-{name}-{version}", disabled=["Item", "Number", "Saved from", "In use"],
+        column_config={"Saved on": st.column_config.DatetimeColumn(format="MMM D, YYYY, h:mm a", max_value=datetime.now()),
+                       "Value": st.column_config.NumberColumn(format="localized", required=True)})
+    fixes = {}
+    for h in rows:
+        old, new = table.loc[h["entry"]], edited.loc[h["entry"]]
+        if new["Delete"]:
+            fixes[h["entry"]] = None
+        elif old["Value"] != new["Value"] or old["Saved on"] != new["Saved on"]:
+            fixes[h["entry"]] = {"value": float(new["Value"]) / (100 if percent(h) else 1)} if \
+                old["Value"] != new["Value"] else {}
+            if old["Saved on"] != new["Saved on"] and pd.notna(new["Saved on"]):
+                fixes[h["entry"]]["time"] = new["Saved on"].isoformat(timespec="seconds")
+    if fixes and st.button(f"Save {count(len(fixes), 'fix', 'fixes')}", type="primary"):
+        deleted = sum(fix is None for fix in fixes.values())
+        said = [f"corrected {count(len(fixes) - deleted, 'entry', 'entries')}"] * (len(fixes) > deleted) + \
+            [f"deleted {count(deleted, 'entry', 'entries')}"] * bool(deleted)
+        try:
+            with saving(db, f"{' and '.join(said).capitalize()}. Your items now use the latest ones."):
+                db.fix_history(fixes)
+        except ValueError as problem:
+            st.error(str(problem))
+        else:
+            st.session_state["entries-version"] = version + 1
+            st.rerun()
+
+
+def past_advice(db):
     names = {i["id"]: i["name"] for i in db.items(closed=True)}
-    advice = [dict(plan=r["time"], through=r["until"], item=names[a["item_id"]], advised=a["amount"],
-                   actual=a["actual"]) for r in runs
-              for a in db.query("SELECT * FROM advice WHERE run_id = ?", r["id"])
-              if a["item_id"] in names and (a["amount"] or a["actual"])]
-    st.subheader("Past plans")
-    if advice:
-        st.caption("What each plan told you to do, and what you said you did. Negative amounts came out.")
-        table = pd.DataFrame(advice).astype({"actual": float})
-        table["plan"] = pd.to_datetime(table["plan"])
-        st.dataframe(table.rename(columns=str.capitalize), hide_index=True, width="stretch", column_config={
-            "Plan": st.column_config.DatetimeColumn("Optimized", format="MMM D, YYYY, h:mm a"),
-            "Through": "Planned through", "Advised": CENTS, "Actual": CENTS})
-    else:
-        st.caption("Plans that told you to do something will be listed here.")
+    return [dict(run=r["id"], plan=r["time"], through=r["until"], item=names[a["item_id"]], advised=a["amount"],
+                 actual=a["actual"]) for r in db.query("SELECT * FROM runs ORDER BY id DESC")
+            for a in db.query("SELECT * FROM advice WHERE run_id = ?", r["id"])
+            if a["item_id"] in names and (a["amount"] or a["actual"])]
 
-    st.download_button("Download all history (Excel)", Workbook.write_history(history, advice),
-                       "CashFlow history.xlsx", icon=":material/download:")
+
+def plans(db, advice):
+    runs = db.query("SELECT * FROM runs ORDER BY id DESC")
+    if not runs:
+        st.info("Nothing yet. Each day's latest plan is kept here.")
+        if st.button("Make a plan", type="primary"):
+            open_page("plan")
+        return
+    st.write("The latest plan from each day is kept, plus any plan you acted on.")
+    for run in runs[:60]:
+        when, rows = datetime.fromisoformat(run["time"]), [a for a in advice if a["run"] == run["id"]]
+        acted = any(a["actual"] is not None for a in rows)
+        with st.expander(f"**{Planner.short(when.date())}** at {when:%I:%M %p}".replace(" 0", " ") +
+                         f", looking ahead to {Planner.short(date.fromisoformat(run['until']))}" +
+                         (" :green-badge[You saved what you did]" if acted else "")):
+            if rows:
+                table = pd.DataFrame(rows)[["item", "advised", "actual"]].astype({"actual": float})
+                st.dataframe(table.rename(columns={"item": "Item", "advised": "It said", "actual": "You did"}),
+                             hide_index=True, width="stretch", column_config={"It said": CENTS, "You did": CENTS})
+                st.caption("Amounts above zero went into the item, and amounts below zero came out." +
+                           ("" if acted else " \"You did\" is empty because you haven't pressed Save and update my balances."))
+            else:
+                st.write("It said there was nothing to do that day.")
+            if st.button("Delete this plan", key=f"delete-run-{run['id']}", help="Your balances don't change."):
+                with saving(db, "Deleted that plan. Your balances didn't change."):
+                    db.delete_run(run["id"])
+                st.rerun()

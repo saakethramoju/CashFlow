@@ -10,21 +10,24 @@ TYPICAL = np.random.default_rng(0).normal(0.008, 0.046, 1200)  # about 16% a yea
 
 
 class Predictions(Plugin):
-    """Adds a Forecast page: a likely range for your net worth, and predictions for rates, markets,
-    and your own numbers.
-
-    Several methods compete on your past data, and one is trusted only if it beats assuming that
-    nothing changes. Predictions don't change your plan.
+    """Adds the Forecast page. It shows a likely range for your net worth, predicts rates and markets, and
+    checks later whether your past plans were right.
 
     neural_network: include a small neural network that learns from your data on this computer
     chronos: include Chronos-3, a large AI model already trained on many kinds of data. First run
         pip install "chronos-forecasting>=3.0", which needs a few GB. It then downloads about 93 MB
         from Hugging Face once, and your numbers stay on this computer
     """
-    label, group = "Predictions", "Planning help"
+    label, group = "Predictions", "Get more from your plan"
+    where = ("forecast", None, "Open Forecast")
 
     def __init__(self, db, neural_network: bool = True, chronos: bool = False):
         self.setup()
+
+    def status(self):
+        n = len(self.series())
+        return f"{n} series have enough history to predict." if n else \
+            "The net worth range works now. For rates and markets, turn on a plugin that follows them."
 
     def series(self):
         """{name: (monthly values, first month, unit)} for everything with enough history. Unit is %, $, or empty."""

@@ -35,8 +35,10 @@ def folder_form(start, button):
 
 def page():
     st.title("Welcome to CashFlow")
-    st.write("CashFlow tells you where to put your money today: what to pay, what to move, and what "
-             "to keep. First, choose where to keep your data.")
+    st.write("CashFlow tells you what to do with your money today: what to pay, what to move, and what "
+             "to keep.")
+    st.markdown("1. Choose where to keep your data, below.\n2. Enter your accounts, income, bills, and debts.\n"
+                "3. Press **Make my plan**.")
     if missing := Location.current():
         st.warning(f"Your data folder, {missing}, isn't available. If it's on another drive, connect it "
                    "and reload this page. Otherwise, choose a folder.")

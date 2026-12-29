@@ -8,13 +8,13 @@ URL = "https://home.treasury.gov/resource-center/data-chart-center/interest-rate
 
 
 class Treasury(Plugin):
-    """What the US government pays to borrow, from 1 month to 30 years, every business day.
-
-    Savings account rates tend to follow the shortest ones. No account or key needed.
+    """Saves the US government's daily interest rates, from 1 month to 30 years, so you can see where
+    rates are heading. Savings account rates tend to follow the shortest ones. No account or key needed.
 
     years: how much history to keep, for charts and predictions
     """
-    label, group = "US Treasury rates", "Market rates"
+    label, group = "US Treasury rates", "Follow rates and markets"
+    where = ("forecast", "Rates and markets", "See the chart")
     refresh, online = 1, "the US Treasury"
 
     def __init__(self, db, years: int = 10):
@@ -50,4 +50,5 @@ class Treasury(Plugin):
     def status(self):
         rows = self.db.query("SELECT date, value FROM rates WHERE name = 'Treasury 3 months' "
                              "ORDER BY date DESC LIMIT 1")
-        return f"3-month rate: {rows[0]['value']:.2f}% on {rows[0]['date']}." if rows else ""
+        n = self.db.query("SELECT COUNT(DISTINCT date) AS n FROM rates WHERE name LIKE 'Treasury%'")[0]["n"]
+        return f"{n:,} days saved. Latest 3-month rate: {rows[0]['value']:.2f}% on {rows[0]['date']}." if rows else ""

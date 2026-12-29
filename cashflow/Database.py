@@ -2,8 +2,8 @@
 
 items     your real items (plan_id empty), plus items that exist only in a what-if
 changes   what a what-if changes about your real items
-history   every number you save, with the time. Nothing here is ever overwritten
-runs      each time you optimized your real plan, and the net worth it expected
+history   every number that changes in your real plan, with the time and where it was saved
+runs      your latest plan of each day, any other you acted on, and the net worth each expected
 advice    what each run told you to do, and what you said you did
 accounts  outside accounts that plugins found, and the item each one matches
 transactions, rates   what plugins brought in
@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS items (
     plan_id INTEGER);
 CREATE TABLE IF NOT EXISTS changes (
     plan_id INTEGER, item_id INTEGER, settings TEXT, closed INTEGER, UNIQUE (plan_id, item_id));
-CREATE TABLE IF NOT EXISTS history (time TEXT, item_id INTEGER, field TEXT, value REAL);
+CREATE TABLE IF NOT EXISTS history (time TEXT, item_id INTEGER, field TEXT, value REAL, source TEXT);
 CREATE TABLE IF NOT EXISTS runs (
     id INTEGER PRIMARY KEY, time TEXT, until TEXT, method TEXT, forecast TEXT);
 CREATE TABLE IF NOT EXISTS advice (run_id INTEGER, item_id INTEGER, amount REAL, actual REAL);
@@ -54,6 +54,9 @@ class Database:
         runs = [c["name"] for c in self.query("PRAGMA table_info(runs)")]
         if runs and "forecast" not in runs:
             self.write(("ALTER TABLE runs ADD COLUMN forecast TEXT",))
+        history = [c["name"] for c in self.query("PRAGMA table_info(history)")]
+        if history and "source" not in history:
+            self.write(("ALTER TABLE history ADD COLUMN source TEXT",))
         columns = [c["name"] for c in self.query("PRAGMA table_info(items)")]
         if columns and "plan_id" not in columns:
             with closing(sqlite3.connect(self.path)) as connection:
@@ -86,6 +89,19 @@ class Database:
         with closing(sqlite3.connect(self.path)) as connection:
             return connection.serialize()
 
+    def restore(self, copy):
+        """Put back a copy of the whole file, from copy() or a backup."""
+        with closing(sqlite3.connect(":memory:")) as old, closing(sqlite3.connect(self.path)) as connection:
+            old.deserialize(copy)
+            old.execute("SELECT COUNT(*) FROM items")  # fails here, before anything changes, if it isn't ours
+            old.backup(connection)
+        Database(self.path.parent)  # it may be from an earlier version
+
+    def backups(self):
+        """{date: file}, newest first."""
+        files = sorted((self.path.parent / "backups").glob("cashflow ????-??-??.db"), reverse=True)
+        return {date.fromisoformat(f.stem[-10:]): f for f in files}
+
     def back_up(self, keep=30):
         """Save today's copy in a backups folder, once a day, and keep the latest ones."""
         folder = self.path.parent / "backups"
@@ -94,7 +110,7 @@ class Database:
             folder.mkdir(exist_ok=True)
             today.write_bytes(self.copy())
             today.chmod(0o600)
-            for old in sorted(folder.glob("cashflow ????-??-??.db"))[:-keep]:
+            for old in list(self.backups().values())[keep:]:
                 old.unlink()
 
     # ---- Items. plan is None for your real plan, or the id of a what-if ----
@@ -114,11 +130,12 @@ class Database:
     def item(self, item_id, plan=None):
         return next(i for i in self.items(plan, closed=True) if i["id"] == item_id)
 
-    def save_item(self, name, kind, settings, item_id=None, plan=None):
+    def save_item(self, name, kind, settings, item_id=None, plan=None, source="My money"):
+        """source: where in the app it was saved, for the history."""
         if any(i["name"].lower() == name.lower() and i["id"] != item_id
                for i in self.items(plan, closed=True)):
             raise ValueError(f"There is already an item named {name}.")
-        text = json.dumps(settings)
+        text, old = json.dumps(settings), {} if item_id is None else self.item(item_id, plan)["settings"]
         if item_id is None:
             item_id, = self.write(("INSERT INTO items (name, type, settings, plan_id) VALUES (?, ?, ?, ?)",
                                    name, kind, text, plan))
@@ -127,7 +144,7 @@ class Database:
         else:
             self._change(plan, item_id, settings, self.item(item_id, plan)["closed"])
         if plan is None:
-            self.write(*self._log(item_id, settings))
+            self.write(*self._log(item_id, {k: v for k, v in settings.items() if v != old.get(k)}, source))
         return item_id
 
     def close_item(self, item_id, closed=True, plan=None):
@@ -135,7 +152,7 @@ class Database:
         if plan is None or item["plan_id"]:
             self.write(("UPDATE items SET closed = ? WHERE id = ?", int(closed), item_id))
             if plan is None:
-                self.write(*self._log(item_id, {"closed": int(closed)}))
+                self.write(*self._log(item_id, {"closed": int(closed)}, "My money"))
         else:
             self._change(plan, item_id, item["settings"], int(closed))
 
@@ -145,22 +162,49 @@ class Database:
             ("advice", "item_id"), ("handled", "item_id"))],
                    ("UPDATE accounts SET item_id = NULL WHERE item_id = ?", item_id))
 
-    def update(self, changes, time=None):
-        """Your real plan. changes: {item_id: {field: value}}. time: when they were true, if not now."""
+    def update(self, changes, source, time=None):
+        """Your real plan. changes: {item_id: {field: value}}. time: when they were true, if not now.
+
+        Saving the same balance again records that you checked it.
+        """
         settings = {item["id"]: item["settings"] for item in self.items()}
         steps = []
         for item_id, new in changes.items():
             steps.append(("UPDATE items SET settings = ? WHERE id = ?",
                           json.dumps(settings[item_id] | new), item_id))
-            steps += self._log(item_id, new, time)
+            steps += self._log(item_id, {k: v for k, v in new.items() if k in ("balance", "roth_balance")
+                                         or v != settings[item_id].get(k)}, source, time)
         self.write(*steps)
 
-    def _log(self, item_id, settings, time=None):
-        steps = [("INSERT INTO history VALUES (?, ?, ?, ?)", time or now(), item_id, field, value)
-                 for field, value in settings.items() if isinstance(value, (int, float))]
+    def _log(self, item_id, settings, source, time=None):
+        from .Planner import link_fields
+        steps = [("INSERT INTO history VALUES (?, ?, ?, ?, ?)", time or now(), item_id, field, value, source)
+                 for field, value in settings.items() if isinstance(value, (int, float)) and field not in link_fields()]
         if "balance" in settings:  # newer than anything a plugin found earlier
             steps.append(("UPDATE accounts SET used = 1 WHERE item_id = ?", item_id))
         return steps
+
+    def fix_history(self, fixes):
+        """Correct what was saved. fixes: {entry: {"value": x, "time": t}, or None to delete it}.
+
+        An item always uses its latest entry, so fixing that one also fixes the item.
+        """
+        touched = set()
+        with closing(sqlite3.connect(self.path)) as connection, connection:
+            for entry, fix in fixes.items():
+                touched.add(connection.execute("SELECT item_id, field FROM history WHERE rowid = ?", (entry,)).fetchone())
+                if fix is None:
+                    connection.execute("DELETE FROM history WHERE rowid = ?", (entry,))
+                for column, value in (fix or {}).items():
+                    connection.execute(f"UPDATE history SET {column} = ? WHERE rowid = ?", (value, entry))
+            for item_id, field in touched:
+                latest = connection.execute("SELECT value FROM history WHERE item_id = ? AND field = ? "
+                                            "ORDER BY time DESC, rowid DESC LIMIT 1", (item_id, field)).fetchone()
+                if not latest:
+                    raise ValueError("That is the only entry for its number, so it can't be deleted. Change it instead.")
+                settings, = connection.execute("SELECT settings FROM items WHERE id = ?", (item_id,)).fetchone()
+                connection.execute("UPDATE items SET settings = ? WHERE id = ?",
+                                   (json.dumps(json.loads(settings) | {field: latest[0]}), item_id))
 
     def updated(self, item_id, field):
         """The date a number was last entered."""
@@ -222,7 +266,7 @@ class Database:
                               json.dumps(item["settings"]), item["closed"], item["id"]))
                 old = {} if item["status"] == "new" else self.item(item["id"])["settings"]
                 steps += self._log(item["id"], {k: v for k, v in item["settings"].items()
-                                                if v != old.get(k)} | {"closed": item["closed"]})
+                                                if v != old.get(k)} | {"closed": item["closed"]}, "What-if")
         self.write(*steps)
         self.delete_plan(plan)
 
@@ -239,12 +283,20 @@ class Database:
     # ---- Past plans ----
 
     def save_run(self, until, method, amounts, forecast):
-        """forecast: [(date, net worth)]"""
+        """forecast: [(date, net worth)]. Replaces today's earlier plans, except any you acted on."""
+        stale = [r["id"] for r in self.query(
+            "SELECT id FROM runs WHERE time LIKE ? AND id NOT IN "
+            "(SELECT run_id FROM advice WHERE actual IS NOT NULL)", f"{date.today()}%")]
+        for run_id in stale:
+            self.delete_run(run_id)
         run_id, = self.write(("INSERT INTO runs (time, until, method, forecast) VALUES (?, ?, ?, ?)",
                               now(), until, method, json.dumps(forecast)))
         self.write(*[("INSERT INTO advice (run_id, item_id, amount) VALUES (?, ?, ?)",
                       run_id, item_id, amount) for item_id, amount in amounts.items()])
         return run_id
+
+    def delete_run(self, run_id):
+        self.write(("DELETE FROM runs WHERE id = ?", run_id), ("DELETE FROM advice WHERE run_id = ?", run_id))
 
     def save_actual(self, run_id, amounts):
         self.write(*[("UPDATE advice SET actual = ? WHERE run_id = ? AND item_id = ?",

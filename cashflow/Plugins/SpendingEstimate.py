@@ -1,4 +1,3 @@
-from collections import defaultdict
 from datetime import date, timedelta
 from statistics import median
 
@@ -9,11 +8,11 @@ NAME = "Everyday spending"
 
 
 class SpendingEstimate(Plugin):
-    """Works out what you usually spend on everything that isn't a regular bill.
-
-    It uses the middle value of your last 6 full months, so one unusual month doesn't throw it off.
+    """Works out what you usually spend on everything that isn't a regular bill, from your last 6 months
+    of bank transactions, and offers to add it as an item. Your plan then sets that money aside.
     """
-    label, group = "Estimate everyday spending", "Planning help"
+    label, group = "Estimate everyday spending", "Get more from your plan"
+    effect, where = "Asks you first", ("money", "Items", "See suggestions")
 
     def __init__(self, db):
         self.setup()
@@ -62,5 +61,5 @@ class SpendingEstimate(Plugin):
     def status(self):
         spent = self.monthly()
         if len(spent) < 2:
-            return "Needs at least 2 full months of transactions."
+            return "Waiting for at least 2 full months of transactions."
         return f"About \\${median(spent.values()):,.0f} a month, from {len(spent)} full months."

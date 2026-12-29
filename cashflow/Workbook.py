@@ -133,7 +133,8 @@ def load(db, file):
     for name, kind, settings in found:  # items first, then the links between them
         plain = {f: v for f, v in settings.items() if not is_item(fields(kinds()[kind])[f][0])}
         old = ids.get(name.lower())
-        new_id = db.save_item(name, kind, (old["settings"] if old else {}) | plain, old and old["id"])
+        new_id = db.save_item(name, kind, (old["settings"] if old else {}) | plain, old and old["id"],
+                              source="Excel file")
         added += old is None
         ids[name.lower()] = db.item(new_id)
     for name, kind, settings in found:
@@ -141,7 +142,7 @@ def load(db, file):
                   if is_item(fields(kinds()[kind])[f][0])}
         if linked:
             item = ids[name.lower()]
-            db.update({item["id"]: linked}) if not item["closed"] else None
+            db.update({item["id"]: linked}, "Excel file") if not item["closed"] else None
     return added, len(found) - added
 
 
@@ -151,9 +152,10 @@ def write_history(history, runs):
     for sheet, title, rows in ((book.active, "Numbers", history), (book.create_sheet(), "Past plans", runs)):
         sheet.title = title
         if rows:
-            sheet.append(list(rows[0]))
+            columns = [c for c in rows[0] if c not in ("entry", "id")]
+            sheet.append(columns)
         for row in rows:
-            sheet.append(list(row.values()))
+            sheet.append([row[c] for c in columns])
         for cell in sheet[1]:
             cell.font = Font(bold=True)
             sheet.column_dimensions[cell.column_letter].width = 24

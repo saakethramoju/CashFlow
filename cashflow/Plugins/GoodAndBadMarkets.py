@@ -4,17 +4,20 @@ from cashflow.Plugin import Plugin
 
 
 class GoodAndBadMarkets(Plugin):
-    """Works out each plan two more times, in case your investments do worse or better than you expect.
-
-    It shows how much the result could move, and whether today's steps would change.
+    """Each time you make a plan, also works it out for a bad and a good market. A table under your plan,
+    called "If things go differently", shows whether today's steps would change.
 
     worse: how far below your expected yearly return
     better: how far above it
     """
-    label, group = "Good and bad markets", "Planning help"
+    label, group = "Good and bad markets", "Get more from your plan"
+    where = ("plan", None, "Go to Plan")
 
     def __init__(self, db, worse: Rate = 0.10, better: Rate = 0.05):
         self.setup()
+
+    def status(self):
+        return "Working. Look under your plan, once it includes an investment."
 
     def cases(self, plan=None):
         if not any(kinds()[i["type"]].risky for i in self.db.items(plan)):

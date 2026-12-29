@@ -1,17 +1,24 @@
-"""Everything you earn, owe, pay, and save."""
+"""Everything you earn, owe, pay, and save, and every way to enter it."""
 import inspect
+import io
 from datetime import date
 
 import streamlit as st
 
-from cashflow import Planner
+from cashflow import Planner, Workbook
 from cashflow.Item import Brackets, Every, Money, Rate, Secret
 from cashflow.Plugin import active
 from cashflow.TaxTables import TAX_TABLES, read_brackets
 
-from .common import changed, current_plan, database, money, text, what_if_banner
+from . import BankData
+from .common import (count, current_plan, database, money, open_page, parts, saving, text, what_if_banner)
 
-ORDER = ["Accounts", "Income and taxes", "Bills and purchases", "Debts", "Investments"]
+GROUPS = {"Accounts": "Where your cash is.", "Income and taxes": "What you're paid, and what is taken out.",
+          "Bills and purchases": "Anything you pay for, once or on a schedule.",
+          "Debts": "Cards and loans you're paying off.", "Investments": "Money you're growing."}
+PARTS = {"Items": "Everything your plan knows about. Add, change, or remove anything here.",
+         "Excel file": "Add or change many items at once in a spreadsheet.",
+         "Bank data": "Get balances and transactions from your bank instead of typing them."}
 
 
 def named(kind):
@@ -22,22 +29,61 @@ def named(kind):
 
 def page():
     db, plan = database(), current_plan()
-    st.title("Items")
+    st.title("My money")
     what_if_banner(db, plan)
+    if plan is not None:  # files and banks only ever change your real plan
+        return items_part(db, plan)
+    chosen = parts("money", PARTS)
+    if chosen == "Items":
+        items_part(db, plan)
+    elif chosen == "Excel file":
+        excel(db)
+    else:
+        BankData.show(db, edit)
+
+
+def excel(db):
+    if db.items():
+        st.markdown("**1. Get the file.** It has everything you've entered so far, with one sheet for each kind of item.")
+    else:
+        st.markdown("**1. Get the file.** It has one empty sheet for each kind of item. Or skip this if you already "
+                    "have one.")
+    st.download_button("Download the Excel file", Workbook.write(db.items()), "CashFlow items.xlsx",
+                       icon=":material/download:")
+    st.markdown("**2. Fill it in.** Use one row for each item. Point at a column title to see what it means.")
+    st.markdown("**3. Load it back.** Rows with a name you already have update that item. New names are added. "
+                "Items you leave out of the file aren't removed.")
+    file = st.file_uploader("Your filled-in file", type="xlsx", key=f"file{st.session_state.get('loads', 0)}")
+    if file and st.button("Load this file", type="primary"):
+        try:
+            with saving(db) as note:
+                added, updated = Workbook.load(db, io.BytesIO(file.getvalue()))
+                note["text"] = f"Loaded {file.name}: added {count(added, 'item')} and updated {updated}."
+        except ValueError as problem:
+            st.error(text(f"Nothing was changed. {problem}"))
+        else:
+            st.session_state["loads"] = st.session_state.get("loads", 0) + 1
+            open_page("money", "Items")
+
+
+def items_part(db, plan):
     items = db.items(plan, closed=True)
     if not items:
-        st.info("Start with the account your pay goes into. Then add income, bills, and debts. To add "
-                "many at once, use the Excel file in **Settings**.")
-
+        st.info("Start with the checking account your pay goes into. Then add income, bills, and debts.")
+    if gaps := [i for i in items if Planner.missing(i) and not i["closed"]]:
+        st.warning(f"**{count(len(gaps), 'item needs', 'items need')} more information** and "
+                   f"{'is' if len(gaps) == 1 else 'are'} left out of your plan until then: "
+                   f"{text(', '.join(i['name'] for i in gaps))}. Press Edit on each one.")
     if plan is None:
         suggestions(db)
     kinds = Planner.kinds()
     groups = sorted({c.group for c in kinds.values()},
-                    key=lambda g: ORDER.index(g) if g in ORDER else len(ORDER))
+                    key=lambda g: list(GROUPS).index(g) if g in GROUPS else len(GROUPS))
     main = Planner.main_account(db, plan)
     for group in groups:
-        with st.container(horizontal=True, vertical_alignment="bottom"):
-            st.subheader(group)
+        st.subheader(group)
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.caption(GROUPS.get(group, ""))
             for kind in (k for k, c in kinds.items() if c.group == group):
                 if st.button(f"Add {named(kind)}", key=f"add{kind}", icon=":material/add:"):
                     edit(db, plan, kind, None)
@@ -54,8 +100,9 @@ def suggestions(db):
     found = [s for p in active(db, "suggest") for s in p.suggest() if s["name"] not in ignored]
     if not found:
         return
-    with st.expander(f"**{len(found)} suggestion{'s' * (len(found) != 1)} from your transactions**", expanded=True,
+    with st.expander(f"**{count(len(found), 'suggestion')} from your bank transactions**", expanded=True,
                      icon=":material/lightbulb:"):
+        st.caption("Nothing is added until you press Add and then Save.")
         for s in found:
             value, every = s["settings"]["value"], s["settings"]["every"].lower()
             left, add, skip = st.columns([6, 2, 2], vertical_alignment="center")
@@ -66,7 +113,8 @@ def suggestions(db):
                     item["settings"] |= {"value": value}
                 edit(db, None, s["type"], item or None, s)
             if skip.button("Ignore", key=f"skip-{s['name']}", width="stretch"):
-                db.save_setting("ignored", [*ignored, s["name"]])
+                with saving(db, f"{s['name']} won't be suggested again."):
+                    db.save_setting("ignored", [*ignored, s["name"]])
                 st.rerun()
 
 
@@ -96,7 +144,9 @@ def line(db, plan, item, main):
         facts.append(s.get("table") or s["brackets"])
     if gaps:
         facts = [f"Needs {', '.join(map(Planner.words, gaps)).lower()}"]
-    detail.markdown(" · ".join(facts))
+    checked = f"  \n:small[:gray[Checked {Planner.short(db.updated(item['id'], 'balance'))}]]" \
+        if s.get("balance") is not None and plan is None else ""
+    detail.markdown(" · ".join(facts) + checked)
     if button.button("Edit", key=f"edit{item['id']}", width="stretch"):
         edit(db, plan, item["type"], item)
 
@@ -127,38 +177,41 @@ def form(db, plan, kind, item, preset):
                 if not name.strip():
                     raise ValueError("Give it a name.")
                 read_brackets(settings.get("brackets"))
-                saved = db.save_item(name.strip(), kind, {f: settings[f] for f in everything},
-                                     item and item["id"], plan)
-                if preset.get("account"):
-                    db.link_account(preset["account"], saved)
+                with saving(db, f"Saved {name.strip()}" + (" in this what-if." if plan is not None else ".")):
+                    saved = db.save_item(name.strip(), kind, {f: settings[f] for f in everything},
+                                         item and item["id"], plan)
+                    if preset.get("account"):
+                        db.link_account(preset["account"], saved)
             except ValueError as problem:
                 st.error(text(str(problem)))
             else:
-                changed()
                 st.rerun()
     if item:
         more(db, plan, item)
 
 
 def more(db, plan, item):
-    if item["status"] == "changed" and st.button("Undo changes, use the real one"):
-        db.undo_change(plan, item["id"])
-        changed()
+    st.divider()
+    if plan is None and item["type"] == "SavingsAccount" and item["id"] != Planner.main_account(db):
+        if st.button("Make this my main account", help="Your pay arrives here and your bills are paid from here."):
+            with saving(db, f"{item['name']} is now your main account."):
+                db.save_setting("main", item["id"])
+            st.rerun()
+    if item["status"] == "changed" and st.button("Go back to the real one", help="Drops what this what-if changed."):
+        with saving(db, f"{item['name']} matches your real plan again."):
+            db.undo_change(plan, item["id"])
         st.rerun()
-    leave = "Leave out of this what-if" if plan is not None else "Close this item"
-    if st.button("Bring back" if item["closed"] else leave,
-                 help=None if plan is not None else "It stays in your history but is left out of plans."):
-        db.close_item(item["id"], not item["closed"], plan)
-        changed()
+    leave = "Leave out of this what-if" if plan is not None else "Close (stop using it, keep its history)"
+    if st.button("Bring back" if item["closed"] else leave):
+        with saving(db, f"{item['name']} is {'back in' if item['closed'] else 'left out of'} "
+                        f"{'this what-if' if plan is not None else 'your plan'}."):
+            db.close_item(item["id"], not item["closed"], plan)
         st.rerun()
-    if plan is None or item["plan_id"]:
-        with st.popover("Delete"):
-            st.write("This removes the item and all of its history. It can't be undone."
-                     + (" To keep the history, close it instead." if plan is None else ""))
-            if st.button("Delete for good"):
-                db.delete_item(item["id"])
-                changed()
-                st.rerun()
+    if (plan is None or item["plan_id"]) and st.button(
+            "Delete (also deletes its history)" if plan is None else "Delete"):
+        with saving(db, f"Deleted {item['name']}."):
+            db.delete_item(item["id"])
+        st.rerun()
 
 
 def ask(db, plan, cls, field, item, notes):

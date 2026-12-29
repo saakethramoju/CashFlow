@@ -7,8 +7,8 @@ KINDS = {"Bank or card": "transactions", "Loans": "liabilities", "Investments": 
 
 
 class Plaid(Plugin):
-    """Connects your bank, card, loan, and investment accounts, so balances and transactions fill in
-    by themselves. It can only read. It never asks for permission to move money.
+    """Connects your bank, card, loan, and investment accounts, so you don't have to type balances or
+    download files. It can only read. It never asks for permission to move money.
 
     You need your own Plaid account. Its free Trial covers 10 connections in the US and Canada, and
     removing one doesn't give it back, so try the practice banks first.
@@ -18,7 +18,8 @@ class Plaid(Plugin):
     practice: use Plaid's made-up banks. Sign in to them with user_good and pass_good
     country: US or CA
     """
-    label, group = "Bank connections (Plaid)", "Bring in data"
+    label, group = "Bank connections (Plaid)", "Bring in your bank data"
+    effect, where = "Asks you first", ("money", "Bank data", "Open Bank data")
     online = "Plaid, which passes along your bank data"
     kinds = KINDS
 
@@ -38,6 +39,10 @@ class Plaid(Plugin):
         if not reply.ok:
             raise PlaidProblem(answer)
         return answer
+
+    def status(self):
+        n = len(self.connections())
+        return f"{n} connected" + (" (practice banks)." if self.practice else ".") if self.key else ""
 
     # ---- Connections ----
 

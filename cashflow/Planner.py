@@ -348,7 +348,7 @@ def record(db, result, actual):
     today, main, (_, items) = date.today(), result["main"], build(db)
     changes = {i: new for i, amount in actual.items() if amount and (new := items[i].after(amount))}
     changes[main] = items[main].after(result["from_pay"] - sum(actual.values()))
-    db.update(changes)
+    db.update(changes, "What you did")
     db.save_actual(result["run"], actual)
     db.handle(db.handled(today) | {i for i, item in items.items() if due_on(item, today)}, today)
 
@@ -372,11 +372,12 @@ def past_forecasts(db):
 # ---- History ----
 
 def history(db):
-    """[(time, item name, what, value, owed?)] for every number ever saved in your real plan."""
+    """Every number saved in your real plan, oldest first."""
     items = {i["id"]: i for i in db.items(closed=True)}
-    return [dict(time=h["time"], id=h["item_id"], item=items[h["item_id"]]["name"], field=h["field"],
-                 value=h["value"], debt=kinds()[items[h["item_id"]]["type"]].debt)
-            for h in db.query("SELECT * FROM history ORDER BY time, rowid") if h["item_id"] in items]
+    return [dict(entry=h["entry"], time=h["time"], id=h["item_id"], item=items[h["item_id"]]["name"],
+                 field=h["field"], value=h["value"], source=h["source"] or "", debt=kinds()[items[h["item_id"]]["type"]].debt)
+            for h in db.query("SELECT rowid AS entry, * FROM history ORDER BY time, rowid")
+            if h["item_id"] in items and h["field"] not in link_fields()]
 
 
 def worth_history(db):
