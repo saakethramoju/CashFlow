@@ -14,6 +14,9 @@ from .TaxTables import TAX_TABLES, read_brackets
 from .Item import Brackets
 
 
+OLD_NAMES = {"Loan": "Loan or card balance"}  # so files from earlier versions still load
+
+
 def _sheet_name(kind):
     return "".join(c for c in label(kind) if c not in r"[]:*?/\\")[:31]
 
@@ -24,7 +27,7 @@ def write(items):
     book.remove(book.active)
     for kind, cls in kinds().items():
         sheet, notes = book.create_sheet(_sheet_name(kind)), about(cls)[1]
-        sheet.append(["Name *"] + [words(f) + (" *" if required(f, d) else "")
+        sheet.append(["Name *"] + [words(f, cls) + (" *" if required(f, d) else "")
                                    for f, (_, d) in fields(cls).items()])
         for column, (field, (type_, _)) in enumerate(fields(cls).items(), start=2):
             letter = sheet.cell(1, column).column_letter
@@ -32,6 +35,10 @@ def write(items):
                 sheet.cell(1, column).comment = Comment(notes[field], "CashFlow", width=320, height=90)
             if type_ is Every:
                 choices = DataValidation(type="list", formula1=f'"{",".join(REPEATS)}"', allow_blank=True)
+                sheet.add_data_validation(choices)
+                choices.add(f"{letter}2:{letter}200")
+            if type_ is bool:
+                choices = DataValidation(type="list", formula1='"Yes,No"', allow_blank=True)
                 sheet.add_data_validation(choices)
                 choices.add(f"{letter}2:{letter}200")
             style = "0.00%" if type_ is Rate else "yyyy-mm-dd" if type_ is date else \
@@ -46,6 +53,8 @@ def write(items):
                     value = names.get(value)
                 elif type_ is Every:
                     value = value or "Once"
+                elif type_ is bool:
+                    value = "Yes" if value else "No"
                 elif type_ is date and value:
                     value = date.fromisoformat(value)
                 sheet.cell(row, column, value)
@@ -70,11 +79,13 @@ def read(file):
         raise ValueError("That isn't an Excel file CashFlow can read.") from None
     found = []
     for kind, cls in kinds().items():
-        if _sheet_name(kind) not in book.sheetnames:
+        name = next((n for n in (_sheet_name(kind), OLD_NAMES.get(kind)) if n in book.sheetnames), None)
+        if name is None:
             continue
-        sheet = book[_sheet_name(kind)]
+        sheet = book[name]
         heads = [str(c.value or "").rstrip(" *").strip().lower() for c in sheet[1]]
-        columns = {f: heads.index(words(f).lower()) for f in fields(cls) if words(f).lower() in heads}
+        columns = {f: heads.index(title) for f in fields(cls)
+                   for title in {words(f, cls).lower(), words(f).lower()} if title in heads}
         for row in sheet.iter_rows(min_row=2):
             name = str(row[0].value or "").strip()
             if not name:
@@ -88,7 +99,7 @@ def read(file):
                     settings[field] = _value(type_, cell.value)
                 except (ValueError, TypeError):
                     raise ValueError(f"{sheet.title}, cell {cell.coordinate}: I can't use "
-                                     f"\"{cell.value}\" as {words(field).lower()}.") from None
+                                     f"\"{cell.value}\" as {words(field, cls).lower()}.") from None
             found.append((name, kind, settings))
     if not found:
         raise ValueError("I didn't find any items in that file. Start from the file CashFlow makes.")
@@ -113,6 +124,10 @@ def _value(type_, value):
         raise ValueError
     if type_ is Brackets:
         read_brackets(str(value))
+    if type_ is bool:
+        if str(value).strip().lower() not in ("yes", "no", "true", "false", "1", "0"):
+            raise ValueError
+        return str(value).strip().lower() in ("yes", "true", "1")
     if type_ in (Money, Rate):
         return float(value)
     return int(value) if type_ is int else str(value).strip()

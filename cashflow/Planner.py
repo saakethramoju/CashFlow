@@ -21,14 +21,16 @@ LABELS = {"value": "Amount", "every": "How often", "first": "Date it happens", "
           "taken": "Date you will borrow it", "tax_later": "Tax rate in retirement",
           "most": "Most of each paycheck", "contributed": "Contributed this year",
           "limit": "Yearly limit", "pretax": "Plan that lowers this tax", "table": "Tax table",
+          "in_full": "I pay it in full every month", "spending": "New charges each month",
           "client_id": "Client ID", "practice": "Use practice banks", "series": "Series to follow",
           "follows": "How closely your rates follow", "worse": "Bad market, points below",
           "better": "Good market, points above", "years": "Years of history",
           "neural_network": "Neural network", "chronos": "Chronos-3 AI model", "salary": "Comes out of", "match": "Employer match", "payment": "Required payment"}
 
 
-def words(field):
-    return LABELS.get(field) or field.replace("_", " ").capitalize()
+def words(field, cls=None):
+    """What to call an input. cls: the kind of item it belongs to."""
+    return getattr(cls, "labels", {}).get(field) or LABELS.get(field) or field.replace("_", " ").capitalize()
 
 
 def short(day):
@@ -114,7 +116,8 @@ class _Reserve(Item):
 
     def evaluate(self):
         below = self.choose()
-        self.require(self.account.worth[0] + below[0] >= self.account.minimum + self.amount)
+        kept = self.account.worth[0] + self.plan.cash[0]
+        self.require(kept + below[0] >= self.account.minimum + self.amount)
         self.avoid(100 * below)
         return 0 * self.due
 
@@ -122,13 +125,7 @@ class _Reserve(Item):
 def bills(items, days):
     """Required payments from tomorrow through that many days from now."""
     start, end = date.today() + timedelta(days=1), date.today() + timedelta(days=days)
-    total = 0
-    for item in items.values():
-        if isinstance(item, Loan) and not item.taken:
-            total += min(item.balance, item.payment * len(Item.dates(item, start, end)))
-        elif isinstance(item, Expense):
-            total += max(0, item.value) * len(Item.dates(item, start, end))
-    return total
+    return sum(item.needs(start, end) for item in items.values())
 
 
 def main_account(db, plan=None):
@@ -160,7 +157,7 @@ def build(db, plan=None):
         since = db.updated(item_id, "balance")
         if values.get("taken") and values["taken"] < today:
             since, values["taken"] = max(since, values["taken"]), None
-        if cls.fixed_rate and not values.get("taken"):  # interest since the balance was entered
+        if cls.fixed_rate and not values.get("taken") and not values.get("in_full"):  # interest since the balance was entered
             values["balance"] *= math.exp((values["rate"] or 0) * (today - since).days / 365)
         if "contributed" in values and db.updated(item_id, "contributed").year < today.year:
             values["contributed"] = 0
@@ -214,12 +211,9 @@ def solve(db, until, plan=None, keep=False, change=None):
     own = sum(i.worth for i in items.values() if i.worth is not None and not i.debt) + optimizer.cash
     owe = -sum((i.worth for i in items.values() if i.debt), 0 * optimizer.cash)
     cash = sum(i.worth for i in items.values() if isinstance(i, SavingsAccount)) + optimizer.cash
-    interest = 0
-    for item in items.values():
-        if isinstance(item, Loan):
-            borrowed = item.balance if not item.taken or item.taken <= days[-1] else 0
-            interest += -item.flow.sum() - item.worth[-1] - borrowed
-    clear = [d for d, x in zip(days, owe) if x > 1]
+    interest = sum(-i.flow.sum() - i.worth[-1] - i.borrowed for i in items.values() if i.debt)
+    lasting = -sum((i.worth for i in items.values() if i.debt and not getattr(i, "in_full", False)), 0 * optimizer.cash)
+    clear = [d for d, x in zip(days, lasting) if x > 1]
     late = [d for d, x in zip(days, optimizer.short) if x > 1]
     return dict(
         day=date.today(), until=until, main=main, rows=rows,
@@ -267,7 +261,7 @@ def advise(items, main, days):
         amount = round(float(-item.flow[0]), 2)
         if abs(amount) < 1:
             amount = 0.0
-        upcoming, cost = next_due(item), getattr(item, "payment", getattr(item, "value", 0)) or 0
+        upcoming, cost = next_due(item), item.cost
         due = due_on(item, today) and item.skip is None
         rate = getattr(item, "rate", None)
         rate = rate[min(rate)] if isinstance(rate, dict) else rate
@@ -276,10 +270,12 @@ def advise(items, main, days):
         if item.debt:
             extra = amount - (cost if due else 0)
             action = "Pay" if amount else ""
-            why = ("Required payment" if due and extra < 1 else
+            why = ("Due today. Paying in full avoids interest" if due and getattr(item, "in_full", False) else
+                   "Required payment" if due and extra < 1 else
                    f"${cost:,.2f} required, plus extra to save {rate} interest" if due else
                    f"Extra payment, saves {rate} interest" if amount else
                    f"You borrow this on {short(item.taken)}" if getattr(item, "taken", None) else
+                   "Nothing owed right now" if not cost else
                    f"${min(cost, item.balance):,.2f} due {short(upcoming)}" if upcoming else "")
         elif hasattr(item, "balance"):
             action = "Move into" if amount > 0 else "Take out of" if amount < 0 else ""
@@ -320,7 +316,7 @@ def warnings(db, plan, items, main):
     for row in db.items(plan):
         if gaps := missing(row):
             found.append(f"**{row['name']}** is left out until you fill in: "
-                         f"{', '.join(map(words, gaps)).lower()}.")
+                         f"{', '.join(words(g, kinds()[row['type']]) for g in gaps).lower()}.")
         elif row["id"] not in items:
             found.append(f"**{row['name']}** is left out because an item it depends on is.")
     days, since = db.setting("reserve_days", 14), db.updated(main, "balance")

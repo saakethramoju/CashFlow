@@ -178,12 +178,11 @@ it follows.
 ```python
 import cvxpy as cp
 
-from ..Items import Loan
 from .max_savings import max_savings
 
 
 def less_debt(plan, weight=0.002):
-    owed = -sum(cp.sum(i.worth) for i in plan.items if isinstance(i, Loan))
+    owed = -sum(cp.sum(i.worth) for i in plan.items if i.debt)
     return max_savings(plan) - weight * owed
 ```
 

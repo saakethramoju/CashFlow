@@ -140,9 +140,12 @@ def columns(db, plugin, file):
     left, right = st.columns(2)
     name = left.selectbox("Which account is this?", known, index=None, accept_new_options=True,
                           placeholder="Choose one, or type a new name", key=f"account-{file.file_id}")
-    old = next((a["facts"]["debt"] for a in db.accounts() if a["name"] == name), False)
-    debt = right.radio("What is it?", [False, True], index=int(old), horizontal=True, key=f"debt-{file.file_id}-{name}",
-                       format_func=lambda d: "Card or loan" if d else "Bank account")
+    kinds = {"Bank account": None, "Credit card": "CreditCard", "Loan": "Loan"}
+    old = next((a["facts"] for a in db.accounts() if a["source"] == "File" and a["name"] == name), {})
+    was = old.get("kind") or ("CreditCard" if old.get("debt") else None)
+    is_a = right.radio("What is it?", list(kinds), index=list(kinds.values()).index(was), horizontal=True,
+                       key=f"kind-{file.file_id}-{name}")
+    debt = kinds[is_a] is not None
     with st.expander("Columns", expanded=not guess):
         boxes = st.columns(3)
         names = {"date": "Date", "name": "Description", "amount": "Amount", "out": "Money out",
@@ -160,7 +163,7 @@ def columns(db, plugin, file):
     if not name:
         st.info("Say which account this is to continue.")
         return None
-    statement = plugin.read_csv(rows, chosen, name.strip(), debt, flip, day_first)
+    statement = plugin.read_csv(rows, chosen, name.strip(), debt, flip, day_first) | {"kind": kinds[is_a]}
     if statement["balance"] is not None:
         last = date.fromisoformat(statement["time"])
         recent = (date.today() - last).days <= 31
@@ -200,7 +203,7 @@ def accounts(db, edit):
                 st.rerun()
             if not a["item_id"] and add.button("", icon=":material/add:", key=f"new-{a['id']}",
                                                help="Add it as a new item"):
-                edit(db, None, facts.get("kind") or ("Loan" if debt else "SavingsAccount"), None,
+                edit(db, None, facts.get("kind") or ("CreditCard" if debt else "SavingsAccount"), None,
                      {"name": a["name"], "settings": facts, "account": a["id"]})
             with off.popover("", icon=":material/delete:"):
                 st.write("This removes the account and its transactions from CashFlow. Your items stay.")

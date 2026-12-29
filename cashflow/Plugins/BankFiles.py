@@ -47,7 +47,7 @@ class BankFiles(Plugin):
 
     def save(self, statement):
         """Returns how many transactions are new."""
-        facts = {"debt": statement["debt"]}
+        facts = {"debt": statement["debt"], "kind": statement.get("kind")}
         if statement["balance"] is not None:
             facts["balance"] = statement["balance"]
         account = self.db.save_account("File", statement["key"], statement["name"], facts, statement["time"])
@@ -75,6 +75,7 @@ class BankFiles(Plugin):
                 continue
             found.append(dict(
                 key=hashlib.sha256(number.encode()).hexdigest()[:16], debt=debt, rows=unique(rows), time=when,
+                kind="CreditCard" if block[:2].upper() == "CC" else "Loan" if debt else None,
                 name=f"{'Card' if debt else (tag(block, 'ACCTTYPE') or 'Account').capitalize()} ending {number[-4:]}",
                 balance=None if not balance else number_from(balance) * (-1 if debt else 1)))
         if not found:

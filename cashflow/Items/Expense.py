@@ -14,5 +14,8 @@ class Expense(Item):
     def __init__(self, name, plan, value: Money, every: Every = MONTH, first: date = None):
         self.setup()
 
+    def needs(self, start, end):
+        return max(0, self.value) * len(self.dates(start, end))
+
     def evaluate(self):
         return -self.value * self.due

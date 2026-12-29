@@ -179,7 +179,8 @@ class Database:
     def _log(self, item_id, settings, source, time=None):
         from .Planner import link_fields
         steps = [("INSERT INTO history VALUES (?, ?, ?, ?, ?)", time or now(), item_id, field, value, source)
-                 for field, value in settings.items() if isinstance(value, (int, float)) and field not in link_fields()]
+                 for field, value in settings.items() if isinstance(value, (int, float))
+                 and not isinstance(value, bool) and field not in link_fields()]
         if "balance" in settings:  # newer than anything a plugin found earlier
             steps.append(("UPDATE accounts SET used = 1 WHERE item_id = ?", item_id))
         return steps

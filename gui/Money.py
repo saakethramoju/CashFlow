@@ -24,7 +24,7 @@ PARTS = {"Items": "Everything your plan knows about. Add, change, or remove anyt
 def named(kind):
     """The kind's label, as it reads in the middle of a sentence."""
     label = Planner.label(kind)
-    return label[0].lower() + label[1:] if label != kind else kind
+    return label[0].lower() + label[1:] if label != kind or label[1:].islower() else kind
 
 
 def page():
@@ -133,17 +133,20 @@ def line(db, plan, item, main):
     for field in ("balance", "value"):
         if s.get(field) is not None:
             facts.append(money(s[field]))
-    if s.get("rate"):
+    if s.get("rate") and not s.get("in_full"):
         facts.append(f"{s['rate']:.2%}")
-    if s.get("payment"):
+    if s.get("payment") and not s.get("in_full"):
         facts.append(f"{money(s['payment'])} due")
+    if "in_full" in s and s.get("first"):  # a card is due every month
+        facts.append(("paid in full, " if s["in_full"] else "paid over time, ") + f"due on day {int(s['first'][8:])}")
     if s.get("every") and s.get("first"):
         facts.append(s["every"].lower() if s["every"] != "Once"
                      else f"on {Planner.short(date.fromisoformat(s['first']))}")
     if s.get("table") or s.get("brackets"):
         facts.append(s.get("table") or s["brackets"])
     if gaps:
-        facts = [f"Needs {', '.join(map(Planner.words, gaps)).lower()}"]
+        cls = Planner.kinds()[item["type"]]
+        facts = [f"Needs {', '.join(Planner.words(g, cls) for g in gaps).lower()}"]
     checked = f"  \n:small[:gray[Checked {Planner.short(db.updated(item['id'], 'balance'))}]]" \
         if s.get("balance") is not None and plan is None else ""
     detail.markdown(" · ".join(facts) + checked)
@@ -167,7 +170,7 @@ def form(db, plan, kind, item, preset):
         source = item or preset
         everything = Planner.fields(cls)
         basic = [f for f, (k, d) in everything.items()
-                 if Planner.required(f, d) or k is Every or f in ("rate", "table")]
+                 if Planner.required(f, d) or k is Every or f in cls.main]
         settings = {f: ask(db, plan, cls, f, source, notes) for f in basic}
         if others := [f for f in everything if f not in basic]:
             with st.expander("More options"):
@@ -222,7 +225,7 @@ def ask(db, plan, cls, field, item, notes):
         value = None  # make it a decision, not a default
     if item and item.get("settings", {}).get(field) is not None:
         value = item["settings"][field]
-    label, help = Planner.words(field) + ("" if Planner.required(field, default) else " (optional)"), notes.get(field)
+    label, help = Planner.words(field, cls) + ("" if Planner.required(field, default) else " (optional)"), notes.get(field)
 
     if kind is Rate:
         percent = st.number_input(f"{label}, %", value=None if value is None else float(value * 100),
@@ -234,7 +237,7 @@ def ask(db, plan, cls, field, item, notes):
         return day and day.isoformat()
     if kind is Every:
         names = list(Planner.REPEATS)
-        return st.selectbox(Planner.words(field), names, index=names.index(value or "Once"), help=help)
+        return st.selectbox(Planner.words(field, cls), names, index=names.index(value or "Once"), help=help)
     if kind is TAX_TABLES or Planner.is_item(kind):
         options = {name: name for name in TAX_TABLES} if kind is TAX_TABLES else \
             {i["id"]: i["name"] for i in db.items(plan) if i["type"] == kind.__name__}
@@ -249,7 +252,7 @@ def ask(db, plan, cls, field, item, notes):
         return st.text_input(label, value="", type="password", help=help,
                              placeholder="Saved. Type to replace it" if value else "").strip() or None
     if kind is bool:
-        return st.checkbox(Planner.words(field), value=bool(value), help=help)
+        return st.checkbox(Planner.words(field, cls), value=bool(value), help=help)
     if kind is int:
         return st.number_input(label, value=value, step=1, help=help)
     return st.number_input(f"{label}, $" if kind is Money else label,

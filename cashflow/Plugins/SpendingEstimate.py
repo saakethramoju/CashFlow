@@ -48,15 +48,16 @@ class SpendingEstimate(Plugin):
         spent = self.monthly()
         if len(spent) < 2:
             return []
-        weekly = round(median(spent.values()) * 12 / 52, 2)
+        planned = sum(i["settings"].get("spending") or 0 for i in self.db.items())  # already set aside for cards
+        weekly = round((median(spent.values()) - planned) * 12 / 52, 2)
         item = next((i for i in self.db.items(closed=True) if i["name"].lower() == NAME.lower()), None)
         if weekly < 1 or item and (item["closed"] or close(item["settings"]["value"] or 0, weekly, 0.1)):
             return []
         return [dict(name=NAME, type="Expense", item_id=item and item["id"],
                      settings=dict(value=weekly, every="Every week",
                                    first=(date.today() + timedelta(days=7)).isoformat()),
-                     why=f"The middle of your last {len(spent)} full months. Skip it if a card bill you "
-                         "already added covers this spending")]
+                     why=f"The middle of your last {len(spent)} full months. Skip it if a bill you already "
+                         "added covers this spending")]
 
     def status(self):
         spent = self.monthly()

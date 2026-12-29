@@ -7,19 +7,23 @@ from cashflow.Item import MONTH, Every, Item, Money, Rate
 
 
 class Loan(Item):
-    """The required payment on every due date until it is gone, plus any extra.
+    """Any loan, such as for school, a car, or a home. The plan makes the required payment on every due
+    date until it is gone, plus extra when that is the best use of your money.
 
-    Works for a credit card balance too.
-
+    payment: the least you have to pay each time
     first: any due date
     taken: the date you will borrow it, for a loan you don't have yet
     """
-    label, group = "Loan or card balance", "Debts"
+    label, group = "Loan", "Debts"
+    labels = {"balance": "You owe now", "first": "Due date"}
     debt = fixed_rate = True
 
     def __init__(self, name, plan, balance: Money, rate: Rate, payment: Money,
                  every: Every = MONTH, first: date = None, taken: date = None):
         self.setup()
+
+    def needs(self, start, end):
+        return 0 if self.taken else min(self.balance, self.payment * len(super().dates(start, end)))
 
     def after(self, amount):
         return {"balance": max(0, self.balance - amount)}
@@ -33,6 +37,8 @@ class Loan(Item):
         starting, borrowed = self.balance, 0 * due
         if self.taken:
             starting, borrowed = 0, self.balance * self.on([self.taken])
+
+        self.borrowed = starting + borrowed.sum()
 
         pay = self.choose()
         owed = self.accrue(starting, self.rate, borrowed - pay)

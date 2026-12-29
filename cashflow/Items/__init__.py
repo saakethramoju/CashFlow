@@ -1,3 +1,4 @@
+from .CreditCard import CreditCard
 from .Employer401k import Employer401k
 from .Expense import Expense
 from .Investment import Investment

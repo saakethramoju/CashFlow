@@ -142,8 +142,8 @@ class Plaid(Plugin):
 
     def _facts(self, account):
         facts = {"debt": account["type"] in ("credit", "loan")}
-        if account["type"] in ("investment", "brokerage"):
-            facts["kind"] = "Investment"
+        facts["kind"] = {"credit": "CreditCard", "loan": "Loan", "investment": "Investment",
+                         "brokerage": "Investment"}.get(account["type"])
         if (balance := account["balances"].get("current")) is not None:
             facts["balance"] = balance
         return facts

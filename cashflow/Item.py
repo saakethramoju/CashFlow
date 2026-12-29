@@ -43,6 +43,8 @@ class Item(ABC):
 
     # For the app
     label, group = None, "Other"  # what to call it, and where to list it
+    labels = {}                   # {input: what to call it}, where the usual name doesn't fit
+    main = "rate", "table"        # optional inputs worth showing right away, not under More options
     debt = False                  # True if the balance is owed
     fixed_rate = False            # True if the balance surely grows at its rate
     from_pay = False              # True if it is part of a paycheck
@@ -63,6 +65,15 @@ class Item(ABC):
     def after(self, amount):
         """Optional: the settings that change once you put this amount in."""
         return {}
+
+    @property
+    def cost(self):
+        """How much moves on its next date."""
+        return getattr(self, "payment", getattr(self, "value", 0)) or 0
+
+    def needs(self, start, end):
+        """Money that has to be set aside for it between two dates."""
+        return 0
 
     # ---- Building blocks for evaluate() ----
 

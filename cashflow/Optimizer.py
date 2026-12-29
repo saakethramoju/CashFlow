@@ -30,13 +30,13 @@ class Optimizer:
         self.days = np.array([d.days for d in np.diff(self.dates)])
         self.rules, self.avoided, self.rates = [], [], {}
 
-        # Collect the items
-        for item in self.items:
-            item.flow = item.evaluate()
-
         # Unspent cash carries over; short is how far it falls below zero
         self.cash = cp.Variable(len(self.dates))
         self.short = cp.Variable(len(self.dates), nonneg=True)
+
+        # Collect the items
+        for item in self.items:
+            item.flow = item.evaluate()
         change = sum(i.flow for i in self.items)
         self.rules += [self.cash[0] == change[0],
                        self.cash[1:] == self.cash[:-1] + change[1:],
