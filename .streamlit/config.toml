@@ -8,4 +8,5 @@ gatherUsageStats = false
 toolbarMode = "viewer"         # hides the Deploy button
 
 [theme]
-primaryColor = "#0f7b5f"
+base = "dark"
+primaryColor = "#14896b"

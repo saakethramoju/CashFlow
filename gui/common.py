@@ -12,7 +12,7 @@ SPANS = {"2 weeks": relativedelta(weeks=2), "1 month": relativedelta(months=1),
          "3 months": relativedelta(months=3), "1 year": relativedelta(years=1),
          "5 years": relativedelta(years=5), "10 years": relativedelta(years=10)}
 CENTS = st.column_config.NumberColumn(format="dollar")
-COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
+COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]  # for dark backgrounds
 
 
 def database():

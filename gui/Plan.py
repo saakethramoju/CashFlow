@@ -122,19 +122,22 @@ def show_new(fields):
 
 
 def due_today(db, items, step):
+    def cost(item):
+        return getattr(item, "payment", getattr(item, "value", 0)) or 0
+
     due = {i: item for i, item in items.items() if Planner.due_on(item, date.today()) and
-           not isinstance(item, Planner.Tax)}
+           not isinstance(item, Planner.Tax) and cost(item)}
     if not due:
         return
     done = db.handled(date.today())
     seen = {i for i, item in due.items() if Accounts.happened(
-        db, (1 if item.from_pay else -1) * (getattr(item, "payment", getattr(item, "value", 0)) or 0), date.today())}
+        db, (1 if item.from_pay else -1) * cost(item), date.today())}
     with st.container(border=True):
         step_title(next(step), "What has already happened today?")
         st.caption("These are due today. Tick what your balances above already include, so it isn't counted twice. "
                    "The plan assumes the rest still happens today.")
         ticked = {i for i, item in due.items() if st.checkbox(
-            f"{text(item.name)}: {money(getattr(item, 'payment', getattr(item, 'value', 0)) or 0)}",
+            f"{text(item.name)}: {money(cost(item))}",
             value=i in done | seen, key=f"due{i}")}
         if ticked != done:
             db.handle(ticked, date.today())
