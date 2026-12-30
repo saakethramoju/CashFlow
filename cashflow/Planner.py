@@ -432,7 +432,7 @@ def advise(items, main, days, steps=None):
     why = [f"${soon:,.0f} of bills in the next {days} days"] if soon else []
     why += [f"${account.minimum:,.0f} minimum"] if account.minimum else []
     extra = kept - soon - account.minimum
-    why += [f"${extra:,.0f} left over for later"] if extra >= 1 else []
+    why += [f"${extra:,.0f} " + ("for your cash cushion or later bills" if steps else "left over for later")] if extra >= 1 else []
     rows.insert(0, dict(id=main, item=account.name, action="Keep in", amount=round(kept, 2), signed=0.0,
                         why=" + ".join(why)))
     return rows

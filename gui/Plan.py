@@ -237,7 +237,10 @@ def rules(db, plan, way):
     accounts = {i["id"]: i["name"] for i in db.items() if i["type"] == "SavingsAccount"}
     old_main, old_days = Planner.main_account(db), db.setting("reserve_days", 14)
     shared = "Change this in your real plan. What-ifs follow it." if plan is not None else None
-    left, right = st.columns(2)
+    place = st.expander("More options") if way == "next_best_step" else st.container()
+    if way == "next_best_step":
+        place.caption("These only decide where your cash sits, unless your cushion is very small.")
+    left, right = place.columns(2)
     main = left.selectbox("Main account", list(accounts), index=list(accounts).index(old_main),
                           format_func=accounts.get, disabled=plan is not None,
                           help=shared or "The account your pay goes into and your bills are paid from. Pick any of "

@@ -290,8 +290,9 @@ Your payments are worked out by a different part of the app, called an optimizer
 - **How should it decide?** is explained under **How it decides** in this guide.
 - **Cash cushion** and **Pay extra on loans at this rate or more** are the two choices for Next best step.
 - **How far ahead** appears for Highest net worth by a date. It is usually 1 month. Choose longer if you're saving for something, because a plan can't see past its last day.
+- **More options** holds the next two in Next best step. Most people set them once.
 - **Main account** is where your pay arrives and your bills are paid from. It starts as the first account you added. Choose any other one.
-- **Days of bills to keep in it** is how careful to be. Higher is safer. 0 turns it off.
+- **Days of bills to keep in it** is how much of your cash must be in that account today, ready for bills. It counts toward your cushion, not on top of it. With little or no cushion, it also keeps bill money from going to loans.
 
 **Do this today** is the answer. Everything below it is there to explain or check.
 
