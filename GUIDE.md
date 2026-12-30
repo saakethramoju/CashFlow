@@ -288,7 +288,9 @@ One item for each real thing in your life. Add as many of each kind as you need.
 |---|---|
 | Checking, savings, or cash | **Checking or savings** |
 | Paycheck, freelance work, a refund, or a gift | **Income** |
-| Taxes on pay, if you entered pay before tax | **Tax on pay**, one for each tax |
+| Something you sell, or a retirement withdrawal | **Income**. Choose what it comes out of under More options |
+| Tax on any income you entered before tax | A percentage on the income, or **Tax** items. See Taxes below |
+| Property tax, or a tax bill in April | **Bill or spending**, on its due date |
 | Rent, insurance, subscriptions | **Bill or spending** |
 | Groceries, eating out, gas, fun | **Bill or spending**, every week |
 | A trip, a laptop, a down payment | **Bill or spending**, once, on the day you'll pay |
@@ -310,7 +312,25 @@ Count each cost once. If you buy groceries with a credit card, enter them as tha
 
 **Credit cards** have two amounts. **You owe now** is everything on the card today. **Statement balance** is the part due on the next due date. Paying the statement balance on time avoids interest. The minimum payment only avoids a late fee, and interest is charged on the rest.
 
-**Tax on pay** shows about how much each tax takes from a paycheck. Press Edit to see its rates. You need these only for pay you entered before tax.
+#### Taxes
+
+Every income can be entered in one of three ways. The line under it on My money says which one it uses, and about how much arrives.
+
+| Way | What you enter | Good for |
+|---|---|---|
+| **After tax** | The amount that reaches your bank | A steady paycheck. It's the simplest and most accurate |
+| **Your own percentage** | The amount before tax, and **Taken out for tax**, such as 25% | Freelance work, or a quick estimate |
+| **Tax tables** | The amount before tax, plus a **Tax** item for each tax | What-ifs, a 401(k), or a big one-time sale |
+
+Use only one way for each income, or the tax is counted twice.
+
+**Selling an investment.** Add an Income for the full sale. Under More options, choose the investment it **comes out of**, and set **Part that is taxed** to your profit's share. If you sell for $10,000 what you bought for $6,000, that is 40%. For the tax, enter your own percentage or add a Tax item with a long-term gains table. Those are for things you owned more than a year. For anything held less, use the regular federal table.
+
+**Taking money out of a 401(k) or IRA.** Add an Income for the full withdrawal, and choose the account it comes out of. A traditional withdrawal is usually taxed like pay. Before age 59½, there is usually an extra 10%, which is one of the built-in tables.
+
+**Your other income this year.** Tax rates rise with income. For a one-time sale or withdrawal, enter your yearly pay here on each Tax item, so the extra money is taxed at the right rate.
+
+The built-in tables come from the IRS, Social Security, and California for 2027. They don't update by themselves. For any other tax, type its rates, such as `0: 5%` for a flat one. These are estimates, not your tax return. The plan sets the tax aside on the day the money arrives, even if you pay it later. It doesn't estimate tax on interest, dividends, or growth.
 
 **Excel file** is for many items at once. Download it, fill it in, and load it back. Items you leave out of the file stay as they are.
 

@@ -9,7 +9,7 @@ class Employer401k(Item):
     lower those taxes.
 
     salary: the income it comes out of, entered as gross pay
-    balance: traditional money, including any employer match
+    balance: traditional money, including any employer match. Planned withdrawals come from here
     rate: the yearly return you expect. A guess, so stay cautious
     match: what your employer adds per dollar. 50% means 50 cents
     match_up_to: the share of your pay that gets matched
@@ -34,7 +34,7 @@ class Employer401k(Item):
         self.limit_per_year(total, self.limit, self.contributed)
         self.require(matched <= self.match * total)
         self.require(matched <= self.match * self.match_up_to * pay)
-        self.worth = (self.accrue(self.balance, self.rate, self.traditional + matched)
+        self.worth = (self.accrue(self.balance, self.rate, self.traditional + matched - self.withdrawn)
                       * (1 - self.tax_later)
                       + self.accrue(self.roth_balance, self.rate, self.roth))
         return -total

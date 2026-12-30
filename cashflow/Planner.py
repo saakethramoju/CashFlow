@@ -20,7 +20,8 @@ REPEATS = {"Once": None, "Every week": relativedelta(days=7), "Every 2 weeks": r
 LABELS = {"value": "Amount", "every": "How often", "first": "Date it happens", "rate": "Yearly rate",
           "taken": "Date you will borrow it", "tax_later": "Tax rate in retirement",
           "most": "Most of each paycheck", "contributed": "Contributed this year",
-          "limit": "Yearly limit", "pretax": "Plan that lowers this tax", "table": "Tax table",
+          "limit": "Yearly limit", "pretax": "Plan that lowers this tax", "tax": "Taken out for tax", "taxed": "Part that is taxed",
+          "out_of": "Comes out of", "other": "Your other income this year", "table": "Tax table",
           "in_full": "I pay it in full every month", "spending": "New charges each month",
           "client_id": "Client ID", "practice": "Use practice banks", "series": "Series to follow",
           "follows": "How closely your rates follow", "worse": "Bad market, points below",
@@ -151,8 +152,10 @@ def build(db, plan=None):
     handled = db.handled(today)
 
     def make(item_id):
+        """The Item, or None if it can't be used. An item that ends up depending on itself can't."""
         if item_id in made or item_id not in rows:
             return made.get(item_id)
+        made[item_id] = None
         row, cls = rows[item_id], kinds()[rows[item_id]["type"]]
         values = {}
         for field, (kind, default) in fields(cls).items():
@@ -160,7 +163,7 @@ def build(db, plan=None):
             if value is None and default is not inspect._empty:
                 value = to_text(default)
             values[field] = make(value) if is_item(kind) else from_text(kind, value)
-            if is_item(kind) and default is inspect._empty and values[field] is None:
+            if is_item(kind) and values[field] is None and (default is inspect._empty or field == "out_of" and value):
                 return None  # it depends on an item that is closed or incomplete
 
         since = db.updated(item_id, "balance")
@@ -220,7 +223,16 @@ def solve(db, until, plan=None, keep=False, change=None):
     if change:
         change(items)
     main, method = main_account(db, plan), db.setting("method", "max_savings", plan)
-    optimizer.solve(method=getattr(Optimizers, method), show=False, until=until)
+    try:
+        optimizer.solve(method=getattr(Optimizers, method), show=False, until=until)
+    except RuntimeError:
+        for item in items.values():
+            planned = sum(i.value * len(Item.dates(i, date.today(), until)) for i in items.values()
+                          if getattr(i, "out_of", None) is item)
+            if planned > item.balance if hasattr(item, "balance") else False:
+                raise RuntimeError(f"You plan to take ${planned:,.2f} out of {item.name}, but it has ${item.balance:,.2f}. "
+                                   "Lower the amount, or change which account it comes out of.") from None
+        raise
     days = optimizer.dates
     rows = advise(items, main, db.setting("reserve_days", 14))
 
@@ -264,7 +276,7 @@ def cases(db, result, plan=None):
 
 
 def now_worth(items, debt):
-    return sum(i.balance + getattr(i, "roth_balance", 0) for i in items.values()
+    return sum(i.balance * (1 - getattr(i, "tax_later", 0)) + getattr(i, "roth_balance", 0) for i in items.values()
                if hasattr(i, "balance") and i.debt == debt and not getattr(i, "taken", None))
 
 
@@ -354,6 +366,8 @@ def warnings(db, plan, items, main, until):
                          f"{', '.join(words(g, kinds()[row['type']]) for g in gaps).lower()}.")
         elif row["id"] not in items:
             found.append(f"**{row['name']}** is left out because an item it depends on is.")
+    found += [f"**{name}** has both a percentage taken out for tax and a Tax item, so tax is counted twice. Use only one."
+              for name in dict.fromkeys(t.salary.name for t in items.values() if isinstance(t, Tax) and t.salary.tax)]
     after = until + timedelta(days=1)
     missed = [f"{i.name} (${i.cost:,.2f} on {short(i.first)})" for i in items.values()
               if scheduled(i) and i.first and i.every is None and i.needs(after, after + relativedelta(years=1))]
@@ -385,6 +399,11 @@ def after_doing(db, result, actual):
     main, (_, items) = result["main"], build(db)
     changes = {main: items[main].after(result["from_pay"] - sum(actual.values()))}
     changes |= {i: new for i, amount in actual.items() if amount and (new := items[i].after(amount))}
+    for i, item in items.items():  # planned sales and withdrawals that happen today
+        if out := sum(x.value * sum(d == date.today() for d in Item.dates(x, date.today(), date.today()))
+                      for x in items.values() if getattr(x, "out_of", None) is item):
+            now = changes.setdefault(i, {}).get("balance", item.balance)
+            changes[i] = changes[i] | {"balance": max(0, now - out)}
     return changes, [dict(item=items[i].name, now=float(items[i].balance), after=float(new["balance"]))
                      for i, new in changes.items() if "balance" in new]
 
@@ -417,7 +436,7 @@ def past_forecasts(db):
 
 SOURCES = {"My money": "You typed it on My money", "Plan": "You typed it on Plan",
            "What you did": "The steps you said you did", "Excel file": "Your Excel file",
-           "History": "You corrected it on History", "Transactions": "A suggestion you accepted",
+           "History": "You corrected it on History", "What-if": "A what-if you used for real", "Transactions": "A suggestion you accepted",
            "Bank data": "Your bank", "": "An earlier version of the app"}
 
 

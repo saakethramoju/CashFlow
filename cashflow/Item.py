@@ -75,6 +75,11 @@ class Item(ABC):
         """Money that has to be set aside for it between two dates."""
         return 0
 
+    @property
+    def withdrawn(self):
+        """What planned sales and withdrawals take out of it on each plan date."""
+        return sum(i.value * i.due for i in self.plan.items if getattr(i, "out_of", None) is self)
+
     # ---- Building blocks for evaluate() ----
 
     @property

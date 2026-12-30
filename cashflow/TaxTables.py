@@ -1,9 +1,9 @@
-"""Built-in tax tables for pay in 2027. Update these once a year.
+"""Built-in tax tables for 2027. Update these once a year.
 
 Anyone elsewhere can type their own brackets in the app instead.
 
 name: (brackets, deduction, credit), all yearly. Brackets are (income where the rate starts, rate).
-Sources: IRS IR-2026-133, SSA, California EDD 2027 Method B and rates page.
+Sources: IRS IR-2026-133 and Rev. Proc. 2026-35, SSA, California EDD 2027 Method B and rates page.
 """
 TAX_TABLES = {
     "Federal 2027, single": (
@@ -12,6 +12,9 @@ TAX_TABLES = {
     "Federal 2027, married": (
         [(0, 0.10), (25_600, 0.12), (104_050, 0.22), (218_250, 0.24), (416_650, 0.32),
          (529_100, 0.35), (793_650, 0.37)], 33_200, 0),
+    "Federal long-term gains 2027, single": ([(0, 0), (51_050, 0.15), (563_200, 0.20)], 16_600, 0),
+    "Federal long-term gains 2027, married": ([(0, 0), (102_100, 0.15), (633_600, 0.20)], 33_200, 0),
+    "Early retirement withdrawal, extra 10%": ([(0, 0.10)], 0, 0),
     "Social Security 2027": ([(0, 0.062), (192_300, 0)], 0, 0),
     "Medicare 2027": ([(0, 0.0145), (200_000, 0.0235)], 0, 0),
     "California 2027, single, 1 allowance": (

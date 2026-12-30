@@ -19,7 +19,7 @@ class Investment(Item):
         deposit = self.choose()
         if self.limit is not None:
             self.limit_per_year(deposit, self.limit, self.contributed)
-        self.worth = self.accrue(self.balance, self.rate, deposit)
+        self.worth = self.accrue(self.balance, self.rate, deposit - self.withdrawn)
         return -deposit
 
     def after(self, amount):

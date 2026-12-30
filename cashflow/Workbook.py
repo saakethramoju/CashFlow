@@ -14,7 +14,7 @@ from .TaxTables import TAX_TABLES, read_brackets
 from .Item import Brackets
 
 
-OLD_NAMES = {"Loan": "Loan or card balance", "Expense": "Bill or purchase"}  # so files from earlier versions still load
+OLD_NAMES = {"Loan": "Loan or card balance", "Expense": "Bill or purchase", "Tax": "Tax on pay"}  # so files from earlier versions still load
 
 
 def _sheet_name(kind):

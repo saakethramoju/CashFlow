@@ -6,7 +6,7 @@ from datetime import date
 import streamlit as st
 
 from cashflow import Planner, Workbook
-from cashflow.Item import Brackets, Every, Money, Rate, Secret
+from cashflow.Item import Brackets, Every, Item, Money, Rate, Secret
 from cashflow.Plugin import active
 from cashflow.TaxTables import TAX_TABLES, read_brackets
 
@@ -169,10 +169,16 @@ def line(db, plan, item, main, origins, built):
     if s.get("every") and s.get("first"):
         facts.append(s["every"].lower() if s["every"] != "Once"
                      else f"on {Planner.short(date.fromisoformat(s['first']))}")
+    if item["type"] == "Salary" and (income := built.get(item["id"])):
+        taxes = [t for t in built.values() if isinstance(t, Planner.Tax) and t.salary is income]
+        facts.append(f"before tax, about {money(income.cost - sum(t.usual for t in taxes))} arrives"
+                     if taxes or income.tax else "after tax")
+        if income.out_of is not None:
+            facts.append(f"comes out of {income.out_of.name}")
     if s.get("table") or s.get("brackets"):
         facts.append(s.get("table") or s["brackets"])
         if tax := built.get(item["id"]):
-            facts.append(f"about {money(tax.usual)} of each {money(tax.salary.value)} paycheck "
+            facts.append(f"about {money(tax.usual)} of {money(tax.salary.value)} "
                          f"({tax.usual / (tax.salary.value or 1):.1%})")
     if gaps:
         cls = Planner.kinds()[item["type"]]
@@ -278,7 +284,8 @@ def ask(db, plan, cls, field, item, notes):
         return st.selectbox(Planner.words(field, cls), names, index=names.index(value or "Once"), help=help)
     if kind is TAX_TABLES or Planner.is_item(kind):
         options = {name: name for name in TAX_TABLES} if kind is TAX_TABLES else \
-            {i["id"]: i["name"] for i in db.items(plan) if i["type"] == kind.__name__}
+            {i["id"]: i["name"] for i in db.items(plan) if issubclass(c := Planner.kinds()[i["type"]], kind)
+             and (kind is not Item or c.risky)}  # any Item means anything that is invested
         keys = [None, *options]
         if value is None and Planner.is_item(kind) and Planner.required(field, default) and options:
             value = keys[1]

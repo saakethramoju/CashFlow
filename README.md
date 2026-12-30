@@ -202,8 +202,8 @@ plan.solve(method=max_savings, filename="plan.xlsx", show=True)
 
 ## Limits
 
-- The built-in tax tables are for 2027 and cover US federal, Social Security, Medicare,
-  and California. For anything else, type the brackets, such as `0: 10%; 12000: 12%`,
+- The built-in tax tables are for 2027 and cover US federal income and long-term gains,
+  Social Security, Medicare, and California. For anything else, type the brackets, such as `0: 10%; 12000: 12%`,
   or one rate, such as `0: 5%`. Update `TaxTables.py` yearly.
 - Amounts are shown in dollars.
 - Pay and costs don't grow, and expected investment returns are treated as certain.
