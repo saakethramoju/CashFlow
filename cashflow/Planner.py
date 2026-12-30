@@ -20,7 +20,7 @@ REPEATS = {"Once": None, "Every week": relativedelta(days=7), "Every 2 weeks": r
 LABELS = {"value": "Amount", "every": "How often", "first": "Date it happens", "rate": "Yearly rate",
           "taken": "Date you will borrow it", "tax_later": "Tax rate in retirement",
           "most": "Most of each paycheck", "contributed": "Contributed this year",
-          "limit": "Yearly limit", "pretax": "Plan that lowers this tax", "tax": "Taken out for tax", "taxed": "Part that is taxed",
+          "limit": "Yearly limit", "pretax": "Plan that lowers this tax", "goal": "Build it up to at least", "tax": "Taken out for tax", "taxed": "Part that is taxed",
           "out_of": "Comes out of", "other": "Your other income this year", "table": "Tax table",
           "in_full": "I pay it in full every month", "spending": "New charges each month",
           "client_id": "Client ID", "practice": "Use practice banks", "series": "Series to follow",
@@ -317,10 +317,13 @@ def advise(items, main, days):
         elif hasattr(item, "balance"):
             action = "Move into" if amount > 0 else "Take out of" if amount < 0 else ""
             low = item.balance < (getattr(item, "minimum", 0) or 0) - 1
+            goal = getattr(item, "goal", 0) or 0
             why = ("Fills its minimum" if amount > 0 and low else
+                   f"Builds toward your ${goal:,.0f} goal" if amount > 0 and item.balance < goal - 1 else
                    f"Best use of what is left, at {rate}" if amount > 0 and rate else
                    "Needed for bills or a better use" if amount < 0 else
-                   "Below its minimum" if low else "")
+                   "Below its minimum" if low else
+                   f"Below your ${goal:,.0f} goal. Bills and minimums come first" if item.balance < goal - 1 else "")
         else:
             action = "Pay" if amount > 0 else "Receive from" if amount < 0 else ""
             why = "Due today" if amount else f"${abs(cost):,.2f} on {short(upcoming)}" if upcoming else ""

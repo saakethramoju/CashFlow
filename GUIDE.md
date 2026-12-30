@@ -32,9 +32,18 @@ Any day works. The most useful times are payday, a few days before a big bill, a
 1. **Pay what's due today.**
 2. **Keep enough for bills coming soon.** This is the next 14 days, and you can change it. It doesn't count on paychecks that haven't arrived.
 3. **Fill your minimums** if an account is below its own.
-4. **Put everything left where it helps most.** Paying off a 24% card saves more than a savings account at 4% earns, so the card comes first. If your savings earn more than a loan costs, the savings come first.
+4. **Build up your savings goals**, if you set any on your investments.
+5. **Put everything left where it helps most.** Paying off a 24% card saves more than a savings account at 4% earns, so the card comes first. If your savings earn more than a loan costs, the savings come first.
 
 It checks every date in your plan together, so it won't spend money today that you need for a bill later in the plan.
+
+### Why it may never suggest your IRA
+
+The plan counts $1 of debt paid off the same as $1 saved, so by itself it picks whichever has the higher rate. In a short plan, a 7% loan always beats an IRA you expect to earn 5%. A short plan also can't see that each year's IRA room expires, or that growth there is usually tax-free. There are three ways to change that:
+
+- **Set a goal.** Edit the investment and fill in **Build it up to at least**. The plan reaches that balance before it makes any extra loan payment. Bills, required payments, and account minimums still come first. To add $200 a month, raise the goal by $200 each month.
+- **Let your 401(k) take money.** Edit it and check **Most of each paycheck**. At 0%, the plan can't suggest anything.
+- **Make a longer plan as a check.** Over 5 or 10 years, it can see yearly limits, so it often starts an IRA sooner.
 
 ### An example
 
@@ -430,6 +439,9 @@ What different people enter, and what to expect.
 **Expect:** one plan for the household. If you keep money separate, each person can use their own data folder.
 
 ## FAQ
+
+**Why does it never tell me to save?**
+Paying extra on a loan counts as saving, because it raises your net worth just the same. If you also want money in an IRA or investment, set **Build it up to at least** on that item. For cash, raise an account's minimum.
 
 **Where do my balances come from?**
 From you. They are the last numbers you saved, plus interest since then. If you use a bank plugin, new ones wait on My money, under Bank data, until you accept them.
