@@ -99,6 +99,24 @@ def new_what_if(db):
                 open_page("money")
 
 
+def difference(points, names):
+    """How far each plan is ahead of or behind the first one. Close plans hide each other in the chart above."""
+    first, *others = names
+    gaps = points.pivot(index="Date", columns="Plan", values="Net worth").interpolate("index")
+    gaps = gaps[others].sub(gaps[first], axis=0)
+    st.write(" ".join(f"**{text(n)}** ends {money(abs(gaps[n].iloc[-1]))} "
+                      f"{'ahead of' if gaps[n].iloc[-1] >= 0 else 'behind'} **{text(first)}**." for n in others)
+             + " The lines above can sit on top of each other, so this chart shows only the difference.")
+    data = gaps.reset_index().melt("Date", var_name="Plan", value_name="Difference")
+    zero = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(strokeDash=[4, 4], opacity=0.6).encode(y="y:Q")
+    lines = alt.Chart(data).mark_line(strokeWidth=2).encode(
+        x=alt.X("Date:T", title=None), y=alt.Y("Difference:Q", title=None, axis=alt.Axis(format="$,.2~f")),
+        color=alt.Color("Plan:N", scale=alt.Scale(domain=others, range=chart_colors()[1:len(names)]),
+                        legend=alt.Legend(orient="top", title=None, labelLimit=300)),
+        tooltip=["Plan", alt.Tooltip("Date:T"), alt.Tooltip("Difference:Q", format="$,.2f")])
+    st.altair_chart((zero + lines).properties(title=f"Ahead of (+) or behind (-) {first}"))
+
+
 def show(results):
     until = next(iter(results.values()))["until"]
     st.subheader(f"How each one ends up by {Planner.short(until)}")
@@ -129,6 +147,8 @@ def show(results):
         color=alt.Color("Plan:N", scale=alt.Scale(domain=names, range=chart_colors()[:len(names)]),
                         legend=alt.Legend(orient="top", title=None, labelLimit=300)),
         tooltip=["Plan", alt.Tooltip("Date:T"), alt.Tooltip("Net worth:Q", format="$,.0f")]))
+    if len(results) > 1:
+        difference(points, names)
 
     st.subheader("Where the money goes")
     which = st.segmented_control("Show", ["Today", f"Through {Planner.short(until)}"], default="Today",
