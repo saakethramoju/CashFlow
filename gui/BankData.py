@@ -15,17 +15,28 @@ NOTHING = "Not matched"
 def show(db, edit):
     """edit: opens the form for an item (see Money)."""
     on = [name for name, cls in available().items() if hasattr(cls, "read") or hasattr(cls, "connect")]
-    if not any(state(db, name)["on"] for name in on):
-        st.write("Pick how you'd like to do it. You can change this later in Plugins.")
+    using = [name for name in on if state(db, name)["on"]]
+    if not using or st.session_state.get("bank-choose"):
+        st.write("Pick how you'd like to do it. You can change this at any time.")
         for name in on:
             cls = available()[name]
             with st.container(border=True):
                 left, right = st.columns([5, 1], vertical_alignment="center")
                 left.markdown(f"**{cls.label}**  \n{text(Planner.about(cls)[0])}")
-                if right.button("Use this", key=f"use-{name}", width="stretch"):
-                    save_state(db, name, on=True)
+                if right.button("Stop using" if name in using else "Use this", key=f"use-{name}", width="stretch"):
+                    save_state(db, name, on=name not in using)
+                    st.session_state["bank-choose"] = name in using
                     st.rerun()
+        if using:
+            st.caption("If you stop using one, everything it already brought in stays.")
+            if st.button("Back to my bank data", icon=":material/arrow_back:"):
+                st.session_state["bank-choose"] = False
+                st.rerun()
         return
+    if st.button("Choose a different way", icon=":material/arrow_back:",
+                 help="Go back to picking between bank files and a bank connection."):
+        st.session_state["bank-choose"] = True
+        st.rerun()
     st.write("How it works: bring in data, match each account to one of your items once, then accept its new numbers. "
              "Your plan doesn't change until you accept.")
     review(db)

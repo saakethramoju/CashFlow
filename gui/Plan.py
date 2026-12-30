@@ -89,7 +89,7 @@ def balances(db, items, number):
                 "Balance": [items[i["id"]].balance if i["id"] in items and entered[i["id"]]
                             else i["settings"].get("balance") for i in rows],
                 "Rate %": [None if (r := i["settings"].get("rate")) is None else r * 100 for i in rows],
-                "Where it came from": [came.get(i["id"]) for i in rows],
+                "Where it came from": [came.get(i["id"], "Nothing in it") for i in rows],
                 "Last checked": list(entered.values()),
             }, index=[i["id"] for i in rows]).astype({"Balance": float, "Rate %": float}).round(4)
             table["Balance"] = table["Balance"].round(2)
@@ -246,7 +246,7 @@ def show(db, plan, result, step):
         st.warning(text(warning))
     if rest := [r for r in others if not r["action"]]:
         with st.expander(f"Nothing needed today for {count(len(rest), 'other item')}"):
-            st.dataframe(pd.DataFrame(rest)[["item", "why"]].rename(columns={"item": "Item", "why": "Next"}),
+            st.dataframe(pd.DataFrame(rest)[["item", "why"]].rename(columns={"item": "Item", "why": "Why, or what's next"}),
                          hide_index=True, width="stretch", height="content")
     if plan is None and (moves or result["from_pay"]):
         did_it(db, result, moves, next(step))

@@ -326,6 +326,19 @@ def advise(items, main, days):
             why = "Due today" if amount else f"${abs(cost):,.2f} on {short(upcoming)}" if upcoming else ""
         rows.append(dict(id=item_id, item=item.name, action=action, amount=abs(amount), signed=amount, why=why))
 
+    # Say why an account gets nothing today
+    def earns(item_id):
+        rate = getattr(items[item_id], "rate", 0)
+        return rate[min(rate)] if isinstance(rate, dict) else rate or 0
+    used = [r for r in rows if r["signed"] > 0 and hasattr(items[r["id"]], "balance")
+            and r["signed"] > (items[r["id"]].cost if items[r["id"]].debt and due_on(items[r["id"]], today) else 0) + 1]
+    best = max(used, key=lambda r: earns(r["id"]), default=None)
+    for r in rows:
+        if not r["why"]:
+            mine = earns(r["id"])
+            r["why"] = (f"Earns {mine:.2%}. {best['item']} comes first, at {earns(best['id']):.2%}"
+                        if best and mine < earns(best["id"]) else "Nothing to add today")
+
     # What stays in the main account, and what it is for
     kept, soon = float(account.worth[0] + account.plan.cash[0]), bills(items, days)
     why = [f"${soon:,.0f} of bills in the next {days} days"] if soon else []
