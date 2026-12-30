@@ -21,6 +21,9 @@ class SavingsAccount(Item):
         self.worth = self.accrue(self.balance, self.rate, deposit - withdraw)
         self.require(self.worth + below >= self.minimum)
         self.avoid(self.priority * below)
+        broken = self.choose()  # don't break one minimum just to fill another
+        self.require(self.worth + broken >= min(self.balance, self.minimum))
+        self.avoid(0.1 * broken)
         return withdraw - deposit
 
     def after(self, amount):

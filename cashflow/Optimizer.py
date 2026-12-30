@@ -60,7 +60,7 @@ class Optimizer:
         *first, last = scores if isinstance(scores, list) else [scores]
         for score in first:
             if isinstance(score, cp.Expression):  # it is a plain 0 when there is nothing to do
-                self.rules.append(score >= self._best(score) - 0.01)
+                self.rules.append(score >= self._best(score) - 0.001)
                 used = {v.id for v in score.variables()}
                 for item in self.items:  # keep the payoff dates this score decided
                     done = getattr(item, "paid_off", None)
@@ -84,7 +84,8 @@ class Optimizer:
         settled = []
         for _ in range(2):  # settle the yes/no choices first, then refine the amounts
             problem = cp.Problem(cp.Maximize(score), self.rules + settled)
-            problem.solve(solver=cp.HIGHS)
+            exact = {"mip_rel_gap": 1e-9, "mip_abs_gap": 1e-6} if settled else {}  # to the cent, once they are settled
+            problem.solve(solver=cp.HIGHS, highs_options=exact)
             if problem.status != cp.OPTIMAL:
                 raise RuntimeError(f"No plan found ({problem.status}). Check your Items' rules.")
             settled = [v == np.round(v.value) for v in problem.variables()
