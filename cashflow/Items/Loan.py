@@ -49,9 +49,9 @@ class Loan(Item):
         # On each due date: pay the required amount, or be paid off
         t = np.flatnonzero(due)
         if len(t):  # none if the plan ends before the first payment
-            paid_off = cp.Variable(len(t), boolean=True)
-            self.require(pay[t] >= self.payment * (1 - paid_off))
-            self.require(owed[t] <= cp.multiply(slowest[t], 1 - paid_off))
+            self.paid_off = cp.Variable(len(t), boolean=True)
+            self.require(pay[t] >= self.payment * (1 - self.paid_off))
+            self.require(owed[t] <= cp.multiply(slowest[t], 1 - self.paid_off))
 
         self.worth = -owed
         return -pay

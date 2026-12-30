@@ -34,6 +34,7 @@ class Employer401k(Item):
         self.limit_per_year(total, self.limit, self.contributed)
         self.require(matched <= self.match * total)
         self.require(matched <= self.match * self.match_up_to * pay)
+        self.matched = matched
         self.worth = (self.accrue(self.balance, self.rate, self.traditional + matched - self.withdrawn)
                       * (1 - self.tax_later)
                       + self.accrue(self.roth_balance, self.rate, self.roth))

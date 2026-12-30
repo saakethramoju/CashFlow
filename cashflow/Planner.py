@@ -20,7 +20,8 @@ REPEATS = {"Once": None, "Every week": relativedelta(days=7), "Every 2 weeks": r
 LABELS = {"value": "Amount", "every": "How often", "first": "Date it happens", "rate": "Yearly rate",
           "taken": "Date you will borrow it", "tax_later": "Tax rate in retirement",
           "most": "Most of each paycheck", "contributed": "Contributed this year",
-          "limit": "Yearly limit", "pretax": "Plan that lowers this tax", "goal": "Build it up to at least", "tax": "Taken out for tax", "taxed": "Part that is taxed",
+          "limit": "Yearly limit", "pretax": "Plan that lowers this tax", "goal": "Build it up to at least",
+          "next_best_step": "Next best step", "max_savings": "Highest net worth by a date", "tax": "Taken out for tax", "taxed": "Part that is taxed",
           "out_of": "Comes out of", "other": "Your other income this year", "table": "Tax table",
           "in_full": "I pay it in full every month", "spending": "New charges each month",
           "client_id": "Client ID", "practice": "Use practice banks", "series": "Series to follow",
@@ -131,6 +132,25 @@ class _Reserve(Item):
         return 0 * self.due
 
 
+class _Cushion(Item):
+    """Keeps this much cash in all accounts together, once the bills are paid."""
+
+    def __init__(self, name, plan, accounts, amount):
+        self.setup()
+
+    def evaluate(self):
+        below = self.choose()
+        self.require(sum(a.worth for a in self.accounts) + self.plan.cash + below >= self.amount)
+        self.avoid(0.7 * below)  # after each account's own minimum, before investment goals
+        return 0 * self.due
+
+
+def cushion(items, months):
+    """The bills due in the next months, which can be a half such as 1.5."""
+    end = date.today() + relativedelta(months=int(months), days=round(months % 1 * 30))
+    return bills(items, (end - date.today()).days) if months else 0.0
+
+
 def bills(items, days):
     """Required payments from tomorrow through that many days from now."""
     start, end = date.today() + timedelta(days=1), date.today() + timedelta(days=days)
@@ -190,9 +210,26 @@ def build(db, plan=None):
     items = {i: item for i, item in made.items() if item is not None}
     if account := items.get(main_account(db, plan)):
         _Reserve("Reserve", optimizer, account, bills(items, db.setting("reserve_days", 14)))
+    if way(db, plan) == "next_best_step":
+        optimizer.line = db.setting("line", 0.06, plan)
+        _Cushion("Cushion", optimizer, [i for i in items.values() if isinstance(i, SavingsAccount)],
+                 cushion(items, db.setting("cushion", 1, plan)))
     for plugin in active(db, "adjust"):
         plugin.adjust(items)
     return optimizer, items
+
+
+def way(db, plan=None):
+    """The name of the method that decides: one of the functions in Optimizers/."""
+    chosen = db.setting("way", "next_best_step", plan)
+    return chosen if hasattr(Optimizers, chosen) else "next_best_step"
+
+
+def look_ahead(items):
+    """How far next_best_step looks: a month, or through the last one-time cost within a year."""
+    today = date.today()
+    return max([today + MONTH] + [i.first for i in items.values() if scheduled(i) and i.every is None and i.first
+                                  and not i.from_pay and today < i.first <= today + relativedelta(years=1)])
 
 
 def scheduled(item):
@@ -222,7 +259,7 @@ def solve(db, until, plan=None, keep=False, change=None):
     optimizer, items = build(db, plan)
     if change:
         change(items)
-    main, method = main_account(db, plan), db.setting("method", "max_savings", plan)
+    main, method = main_account(db, plan), way(db, plan)
     try:
         optimizer.solve(method=getattr(Optimizers, method), show=False, until=until)
     except RuntimeError:
@@ -234,7 +271,9 @@ def solve(db, until, plan=None, keep=False, change=None):
                                    "Lower the amount, or change which account it comes out of.") from None
         raise
     days = optimizer.dates
-    rows = advise(items, main, db.setting("reserve_days", 14))
+    saved = next((i.amount for i in optimizer.items if isinstance(i, _Cushion)), None)
+    steps = ladder(items, saved, optimizer) if saved is not None else None
+    rows = advise(items, main, db.setting("reserve_days", 14), steps)
 
     own = sum(i.worth for i in items.values() if i.worth is not None and not i.debt) + optimizer.cash
     owe = -sum((i.worth for i in items.values() if i.debt), 0 * optimizer.cash)
@@ -244,7 +283,7 @@ def solve(db, until, plan=None, keep=False, change=None):
     clear = [d for d, x in zip(days, lasting) if x > 1]
     late = [d for d, x in zip(days, optimizer.short) if x > 1]
     return dict(
-        day=date.today(), until=until, main=main, rows=rows,
+        day=date.today(), until=until, main=main, rows=rows, steps=steps,
         run=db.save_run(until.isoformat(), method, {r["id"]: r["signed"] for r in rows},
                         [(d.isoformat(), round(float(x), 2)) for d, x in zip(days, own - owe)]) if keep else None,
         risky=[dict(worth=[float(x) for x in i.worth], growth=[float(x) for x in i.yearly(i.rate) * optimizer.days / 365])
@@ -289,8 +328,48 @@ def holdings(items, unspent):
     return rows
 
 
-def advise(items, main, days):
-    """One row per item: what to do with it today, and why."""
+def ladder(items, saved, optimizer):
+    """The steps of next_best_step after today's moves: name, state (done, now, later, you, skip), and detail."""
+    line, late = optimizer.line, [d for d, x in zip(optimizer.dates, optimizer.short) if x > 1]
+    cash = float(sum(i.worth[0] for i in items.values() if isinstance(i, SavingsAccount)) + optimizer.cash[0])
+    loans = [i for i in items.values() if i.debt and not getattr(i, "in_full", False) and -i.worth[0] > 1]
+    above, below = [i for i in loans if i.rate >= line - 1e-9], [i for i in loans if i.rate < line - 1e-9]
+    plans = [i for i in items.values() if getattr(i, "match", 0)]
+    room = [(i, i.limit - i.contributed + float(i.flow[0])) for i in items.values()
+            if i.risky and not i.from_pay and getattr(i, "limit", None) is not None]
+    low = [i for i in plans if i.most < i.match_up_to - 1e-9]
+
+    def owed(group):
+        return f"${-sum(float(i.worth[0]) for i in group):,.0f} left: " + ", ".join(
+            f"{i.name} ({i.rate:.2%})" for i in sorted(group, key=lambda i: -i.rate))
+
+    steps = [
+        ("Bills and regular payments", not late, f"Short from {short(late[0])}" if late else "Covered"),
+        ("Cash cushion", cash >= saved - 1, f"${cash:,.0f} of ${saved:,.0f}" if cash < saved + 1 else
+         f"${saved:,.0f}, plus ${cash - saved:,.0f} for bills before more money comes in"),
+        ("Employer match", None if not plans else "you" if low else True,
+         "No match entered on a workplace plan" if not plans else
+         f"Raise \"Most of each paycheck\" on {low[0].name} to {low[0].match_up_to:.0%} to get all of it" if low else
+         "Planned from each paycheck"),
+        (f"Loans at {line:.2%} or more".replace(".00%", "%"), not above, owed(above) if above else "None left"),
+        ("Retirement savings, up to the yearly limit", None if not room else all(left <= 1 for _, left in room),
+         ", ".join(f"${max(0, left):,.0f} of room in {i.name} this year" for i, left in room) or
+         "No IRA or investment with a yearly limit"),
+        ("Loans below that rate", not below, owed(below) if below else "None left")]
+    found, current = [], False
+    for name, done, detail in steps:
+        state = ("skip" if done is None else "you" if done == "you" else "done" if done else
+                 "later" if current else "now")
+        current = current or state == "now"
+        found.append(dict(name=name, state=state, detail=detail))
+    return found
+
+
+def advise(items, main, days, steps=None):
+    """One row per item: what to do with it today, and why. steps: from ladder, if next_best_step decided."""
+    line = items[main].plan.line
+    percent = f"{line:.2%}".replace(".00%", "%") if steps else ""
+    building = bool(steps) and steps[1]["state"] == "now"
     today, rows, account = date.today(), [], items[main]
     for item_id, item in items.items():
         if item_id == main or item.from_pay:
@@ -310,7 +389,8 @@ def advise(items, main, days):
             why = ("Due today. Paying this much avoids interest" if due and getattr(item, "in_full", False) else
                    "Required payment" if due and extra < 1 else
                    f"${cost:,.2f} required, plus extra to save {rate} interest" if due else
-                   f"Extra payment, saves {rate} interest" if amount else
+                   f"Extra payment. {rate} is at or above your {percent} line" if amount and percent and item.rate >= line - 1e-9
+                   else f"Extra payment, saves {rate} interest" if amount else
                    f"You borrow this on {short(item.taken)}" if getattr(item, "taken", None) else
                    "Nothing due right now" if not cost else
                    f"${min(cost, item.balance):,.2f} due {short(upcoming)}" if upcoming else "")
@@ -320,6 +400,9 @@ def advise(items, main, days):
             goal = getattr(item, "goal", 0) or 0
             why = ("Fills its minimum" if amount > 0 and low else
                    f"Builds toward your ${goal:,.0f} goal" if amount > 0 and item.balance < goal - 1 else
+                   "Uses this year's room" if amount > 0 and percent and item.risky and item.limit is not None else
+                   f"Builds your cash cushion where it earns {rate}" if amount > 0 and building and rate and not item.risky else
+                   f"Keeps your spare cash where it earns {rate}" if amount > 0 and percent and rate and not item.risky else
                    f"Best use of what is left, at {rate}" if amount > 0 and rate else
                    "Needed for bills or a better use" if amount < 0 else
                    "Below its minimum" if low else
@@ -339,7 +422,9 @@ def advise(items, main, days):
     for r in rows:
         if not r["why"]:
             mine = earns(r["id"])
-            r["why"] = (f"Earns {mine:.2%}. {best['item']} comes first, at {earns(best['id']):.2%}"
+            r["why"] = ("Its turn comes after the steps before it" if percent and items[r["id"]].risky else
+                        "Nothing to add today" if percent else
+                        f"Earns {mine:.2%}. {best['item']} comes first, at {earns(best['id']):.2%}"
                         if best and mine < earns(best["id"]) else "Nothing to add today")
 
     # What stays in the main account, and what it is for
@@ -358,6 +443,8 @@ def schedule(items, main):
     rows = []
     for item_id, item in items.items():
         if item_id == main or isinstance(item, Tax):
+            continue
+        if isinstance(item, SavingsAccount):  # moves between your own accounts would only bury the rest
             continue
         due = Item.dates(item, item.plan.dates[0], item.plan.dates[-1]) if scheduled(item) else []
         for day, flow in list(zip(item.plan.dates, item.flow))[1:]:
@@ -392,8 +479,10 @@ def warnings(db, plan, items, main, until):
                      "include it.")
     days, since = db.setting("reserve_days", 14), db.updated(main, "balance")
     kept = sum(getattr(i, "minimum", 0) or 0 for i in items.values())
+    if way(db, plan) == "next_best_step":
+        kept = max(kept, cushion(items, db.setting("cushion", 1, plan)))
     if kept < bills(items, 30):
-        found.append(f"Your minimums add up to ${kept:,.2f}, less than a month of bills. "
+        found.append(f"The cash you plan to keep is ${kept:,.2f}, less than a month of bills. "
                      "Extra payments can't easily be undone if something comes up.")
     soon = bills(items, days)
     if soon > sum(i.balance for i in items.values() if isinstance(i, SavingsAccount)):

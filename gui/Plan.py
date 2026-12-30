@@ -170,11 +170,18 @@ def due_today(db, items, step):
 
 # ---- Planning ----
 
+WAYS = {"next_best_step": "Works down a list of priorities: bills, a cash cushion, any employer match, high-rate loans, "
+                          "retirement savings, then the other loans. Best if you want to decide as you go.",
+        "max_savings": "Finds the moves that leave you with the most by one date. Best for testing a purchase or a "
+                       "deadline. The date you pick can change the answer."}
+
+
 def make(db, plan, number):
     with st.container(border=True):
         step_title(number, "Make your plan")
-        until = plan_through(db, plan)
-        rules(db, plan)
+        way = choose_way(db, plan)
+        until = None if way == "next_best_step" else plan_through(db, plan)
+        rules(db, plan, way)
         pressed = st.button("Make my plan", type="primary", icon=":material/play_arrow:")
         st.caption("This only works out what to do. It doesn't change your balances." + (
             " Today's latest plan is kept in History, so you can check later whether it was right."
@@ -183,7 +190,8 @@ def make(db, plan, number):
         return
     changed()
     try:
-        with st.spinner("Finding the best plan. Long ones can take half a minute."):
+        with st.spinner("Finding the best plan. Long ones can take a minute."):
+            until = until or Planner.look_ahead(Planner.build(db, plan)[1])
             result = Planner.solve(db, until, plan, keep=plan is None)
             result["cases"] = Planner.cases(db, result, plan)
     except RuntimeError as problem:
@@ -193,10 +201,39 @@ def make(db, plan, number):
     st.rerun()
 
 
-def rules(db, plan):
+def choose_way(db, plan):
+    ways = sorted((n for n, f in vars(Optimizers).items() if inspect.isfunction(f)), key=lambda n: n != "next_best_step")
+    saved = Planner.way(db, plan)
+    way = st.segmented_control("How should it decide?", ways, default=saved, format_func=Planner.words, required=True,
+                               key=f"way-{plan}")
+    if about := WAYS.get(way) or inspect.getdoc(getattr(Optimizers, way)):
+        st.caption(about)
+    if way != saved:
+        db.save_setting("way", way, plan)
+        changed()
+        st.rerun()
+    return way
+
+
+def rules(db, plan, way):
     """The choices that shape a plan, next to the button they affect."""
-    methods = {name: f for name, f in vars(Optimizers).items() if inspect.isfunction(f)}
-    saved = db.setting("method", "max_savings", plan)
+    if way == "next_best_step":
+        old = db.setting("cushion", 1, plan), db.setting("line", 0.06, plan)
+        left, right = st.columns(2)
+        months = left.number_input("Cash cushion, in months of bills", 0.0, 24.0, float(old[0]), 0.5, format="%.1f",
+                                   help="Cash to always keep for surprises, across all your accounts. It fills before any "
+                                        "extra loan payment. Your accounts' own minimums still apply.")
+        line = right.number_input("Pay extra on loans at this rate or more, %", 0.0, 100.0, round(old[1] * 100, 4), 0.5,
+                                  format="%.2f",
+                                  help="These get extra money before retirement savings. Loans below it get only their "
+                                       "regular payment until your savings are full. 6% is a common rule of thumb. Lower "
+                                       "it to be debt-free sooner, or raise it to save sooner.")
+        left.caption(f"That is {text(money(Planner.cushion(Planner.build(db, plan)[1], months), 0))} right now.")
+        if (months, round(line / 100, 6)) != old:
+            db.save_setting("cushion", months, plan)
+            db.save_setting("line", round(line / 100, 6), plan)
+            changed()
+            st.rerun()
     accounts = {i["id"]: i["name"] for i in db.items() if i["type"] == "SavingsAccount"}
     old_main, old_days = Planner.main_account(db), db.setting("reserve_days", 14)
     shared = "Change this in your real plan. What-ifs follow it." if plan is not None else None
@@ -208,12 +245,7 @@ def rules(db, plan):
     days = right.number_input("Days of bills to keep in it", 0, 90, old_days, disabled=plan is not None,
                               help=shared or "Money for bills due this soon stays put. It doesn't count on paychecks "
                                              "that haven't arrived. Enter 0 to turn this off.")
-    method = saved
-    if len(methods) > 1:
-        method = st.selectbox("Goal", methods, format_func=Planner.words, key=f"goal-{plan}",
-                              index=list(methods).index(saved) if saved in methods else 0)
-    if (method, main, days) != (saved, old_main, old_days):
-        db.save_setting("method", method, plan)
+    if (main, days) != (old_main, old_days):
         db.save_setting("main", main)
         db.save_setting("reserve_days", days)
         changed()
@@ -244,6 +276,8 @@ def show(db, plan, result, step):
         st.info(f"**{name}:** {note}.", icon=":material/work:")
     for warning in result["warnings"]:
         st.warning(text(warning))
+    if result["steps"]:
+        ladder(result["steps"])
     if rest := [r for r in others if not r["action"]]:
         with st.expander(f"Nothing needed today for {count(len(rest), 'other item')}"):
             st.dataframe(pd.DataFrame(rest)[["item", "why"]].rename(columns={"item": "Item", "why": "Why, or what's next"}),
@@ -253,6 +287,21 @@ def show(db, plan, result, step):
     coming_up(result)
     outlook(result)
     numbers_used(db, plan)
+
+
+MARKS = {"done": ":primary[:material/check_circle:]", "now": ":primary[:material/arrow_circle_right:]",
+         "later": ":gray[:material/circle:]", "you": ":orange[:material/error:]", "skip": ":gray[:material/remove:]"}
+
+
+def ladder(steps):
+    """Where you are in the list of priorities."""
+    with st.container(border=True):
+        now = next((s for s in steps if s["state"] == "now"), None)
+        st.markdown(f"**You're on: {text(now['name'])}**" if now else "**Every step is done.** What's left is yours to use.")
+        st.markdown("\n".join(["| | Step | After today's moves |", "|---|---|---|"] + [
+            f"| {MARKS[s['state']]} | {'**' * (s is now)}{text(s['name'])}{'**' * (s is now)} | {text(s['detail'])} |"
+            for s in steps]))
+        st.caption("Extra money goes to the first step that isn't finished, then to the next.")
 
 
 def did_it(db, result, moves, number):
@@ -296,7 +345,7 @@ def coming_up(result):
     st.dataframe(table, hide_index=True, width="stretch", height="content" if len(table) <= 10 else 390,
                  column_config={"Date": st.column_config.DateColumn(format="MMM D, YYYY"), "Amount": CENTS})
     st.caption("**Scheduled** comes from the dates you entered. **May change** is what looks best right now, and each new "
-               "plan decides it again.")
+               "plan decides it again. Moves between your own accounts aren't listed.")
 
 
 def outlook(result):

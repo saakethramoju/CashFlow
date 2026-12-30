@@ -37,6 +37,9 @@ CREATE TABLE IF NOT EXISTS rates (name TEXT, date TEXT, value REAL, UNIQUE (name
 """
 
 
+PLAN_SETTINGS = "horizon", "way", "cushion", "line"  # what each what-if can have its own version of
+
+
 def now():
     return datetime.now().isoformat(timespec="seconds")
 
@@ -249,7 +252,7 @@ class Database:
                        *[("INSERT INTO changes VALUES (?, ?, ?, ?)", plan, c["item_id"],
                           json.dumps(relink(json.loads(c["settings"]))), c["closed"])
                          for c in self.query("SELECT * FROM changes WHERE plan_id = ?", like)])
-            for key in ("horizon", "method"):
+            for key in PLAN_SETTINGS:
                 if (value := self.setting(key, plan=like)) is not None:
                     self.save_setting(key, value, plan)
         return plan
@@ -257,7 +260,7 @@ class Database:
     def delete_plan(self, plan):
         self.write(("DELETE FROM plans WHERE id = ?", plan), ("DELETE FROM items WHERE plan_id = ?", plan),
                    ("DELETE FROM changes WHERE plan_id = ?", plan),
-                   ("DELETE FROM settings WHERE key IN (?, ?)", f"horizon:{plan}", f"method:{plan}"))
+                   *[("DELETE FROM settings WHERE key = ?", f"{key}:{plan}") for key in PLAN_SETTINGS])
 
     def make_real(self, plan):
         """Turn a what-if into your real plan."""
@@ -270,6 +273,9 @@ class Database:
                 steps += self._log(item["id"], {k: v for k, v in item["settings"].items()
                                                 if v != old.get(k)} | {"closed": item["closed"]}, "What-if")
         self.write(*steps)
+        for key in PLAN_SETTINGS:
+            if (value := self.setting(key, plan=plan)) is not None:
+                self.save_setting(key, value)
         self.delete_plan(plan)
 
     # ---- Things already handled, so a plan doesn't count them again ----

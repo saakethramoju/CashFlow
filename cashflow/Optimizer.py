@@ -14,6 +14,8 @@ from .Optimizers import max_savings
 
 
 class Optimizer:
+    line = 0.06  # for next_best_step: pay extra on loans at this rate or higher before retirement savings
+
     def __init__(self, name):
         self.name = name
         self.items = []
@@ -23,7 +25,10 @@ class Optimizer:
             self.items.append(item)
 
     def solve(self, method=max_savings, filename=None, show=True, until=None):
-        """method(plan) returns the score to maximize. until defaults to 10 years out."""
+        """method(plan) returns the score to maximize, or a list of scores, most important first.
+
+        until defaults to 10 years out.
+        """
         today = date.today()
         until = until or today + relativedelta(years=10)
         self.dates = sorted({today, until}.union(*(i.dates(today, until) for i in self.items)))
@@ -48,10 +53,20 @@ class Optimizer:
         least = self._best(-trouble)
         self.rules += [trouble <= -least + 0.001, self.short <= self.short.value + 0.001]
 
-        # 2. With what is left, maximize the method
+        # 2. With what is left, maximize the method. Each score only gets what the ones before it leave
         # (avoid idle cash, and transfers that gain less than about $1 per $1,000)
         tie = 0.01 * years @ self.cash + 5e-4 * sum(cp.norm1(i.flow) for i in self.items)
-        self._best(method(self) - tie)
+        scores = method(self)
+        *first, last = scores if isinstance(scores, list) else [scores]
+        for score in first:
+            if isinstance(score, cp.Expression):  # it is a plain 0 when there is nothing to do
+                self.rules.append(score >= self._best(score) - 0.01)
+                used = {v.id for v in score.variables()}
+                for item in self.items:  # keep the payoff dates this score decided
+                    done = getattr(item, "paid_off", None)
+                    if done is not None and item.worth is not None and used & {v.id for v in item.worth.variables()}:
+                        self.rules.append(done == np.round(done.value))
+        self._best(last - tie)
 
         # Replace the solved expressions with plain numbers
         def numbers(x):

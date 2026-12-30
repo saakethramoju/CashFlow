@@ -27,48 +27,60 @@ Any day works. The most useful times are payday, a few days before a big bill, a
 
 ## How it decides
 
-### The order it follows
+### Next best step
 
-1. **Pay what's due today.**
-2. **Keep enough for bills coming soon.** This is the next 14 days, and you can change it. It doesn't count on paychecks that haven't arrived.
-3. **Fill your minimums** if an account is below its own.
-4. **Build up your savings goals**, if you set any on your investments.
-5. **Put everything left where it helps most.** Paying off a 24% card saves more than a savings account at 4% earns, so the card comes first. If your savings earn more than a loan costs, the savings come first.
+This is the normal way to plan. It works down a list, and extra money goes to the first step that isn't finished:
 
-It checks every date in your plan together, so it won't spend money today that you need for a bill later in the plan.
+1. **Bills and regular payments.**
+2. **Cash cushion.** Cash for surprises, across all your accounts. You choose how many months of bills.
+3. **Employer match.** If your workplace plan has one, this comes next because it's extra pay.
+4. **Loans at or above your rate.** The highest rate goes first. You choose the rate, and 6% is a common rule of thumb.
+5. **Retirement savings,** up to the yearly limit.
+6. **Loans below that rate.**
 
-### Why it may never suggest your IRA
+You don't need a savings target or an end date. Make a plan each payday, and it picks up from wherever you are. The list under **Do this today** shows which step you're on.
 
-The plan counts $1 of debt paid off the same as $1 saved, so by itself it picks whichever has the higher rate. In a short plan, a 7% loan always beats an IRA you expect to earn 5%. A short plan also can't see that each year's IRA room expires, or that growth there is usually tax-free. There are three ways to change that:
+**The two numbers you choose:**
+- **Cash cushion, in months of bills.** One month is a start. Three to six months is a common goal once high-rate debt is gone.
+- **Pay extra on loans at this rate or more.** Lower it to be debt-free sooner. Raise it to start saving sooner. To see how much it matters, make a what-if with a different rate, then press **Compare**.
 
-- **Set a goal.** Edit the investment and fill in **Build it up to at least**. The plan reaches that balance before it makes any extra loan payment. Bills, required payments, and account minimums still come first. To add $200 a month, raise the goal by $200 each month.
-- **Let your 401(k) take money.** Edit it and check **Most of each paycheck**. At 0%, the plan can't suggest anything.
-- **Make a longer plan as a check.** Over 5 or 10 years, it can see yearly limits, so it often starts an IRA sooner.
+An IRA or investment counts as retirement savings when it has a **yearly limit**. If it has none, it gets money only after every step is done, or to reach its **Build it up to at least** amount, which comes right after the cushion.
+
+### Highest net worth by a date
+
+The other way to plan. It ignores the list and finds the moves that leave you with the most on one date. $1 of debt paid counts the same as $1 saved, so the highest rate always wins, and a short plan will rarely suggest an IRA. It's useful for testing a purchase or a deadline.
+
+### In both
+
+- **Money for bills due soon stays put.** This is the next 14 days, and you can change it. It doesn't count on paychecks that haven't arrived.
+- **Each account's minimum** is kept.
+- It checks every date in your plan together, so it won't spend money today that you need for a bill later in the plan.
 
 ### An example
 
-Sam has $5,000 in checking and gets paid $2,000 in 10 days.
+Sam has $8,000 in checking and gets paid $2,000 in 10 days. Sam keeps one month of bills as a cushion, and uses 6%.
 
 | What Sam entered | Details |
 |---|---|
-| Checking (main account) | $5,000, minimum $500 |
-| Savings | $1,000, earns 4%, minimum $2,000 |
+| Checking (main account) | $8,000, minimum $500 |
+| Savings | $1,000, earns 4%, minimum $0 |
 | Rent | $1,200, due in 3 days |
-| Groceries | $100 a week, next in 4 days |
 | Visa | $400, paid in full, due in 9 days |
-| Store card | $900 at 24%, not paid in full |
+| Store card | $900 at 24%, not paid in full, $35 due in 20 days |
 | Car loan | $9,000 at 7%, $250 due in 16 days |
+| Student loan | $5,000 at 4%, $60 due in 16 days |
+| IRA | $1,000, yearly limit $7,500 |
 
 The plan says:
 
 | Do this today | Why |
 |---|---|
-| Keep in Checking: $2,300 | $1,800 of bills in the next 14 days (rent, 2 weeks of groceries, and the Visa) + $500 minimum |
-| Move into Savings: $1,000 | Fills its minimum |
-| Pay Store card: $900 | The highest interest, at 24% |
-| Pay Car loan: $800 | What is left goes to the next highest, at 7% |
+| Keep in Checking: $2,100 | $1,600 of bills in the next 14 days (rent and the Visa) + $500 minimum |
+| Move into Savings: $443 | The rest of Sam's cash, where it earns 4% |
+| Pay Store card: $900 | 24% is the highest rate |
+| Pay Car loan: $4,557 | 7% is also at or above 6% |
 
-That adds up to the $5,000 Sam has. The Visa waits, because paying it on its due date costs no interest.
+That adds up to the $8,000 Sam has. After rent and the Visa, Sam still has a full month of bills in cash. The student loan gets only its regular $60, because 4% is below 6%. Once the car loan is gone, extra money goes to the IRA.
 
 ### What each step means at your bank
 
@@ -275,7 +287,9 @@ Your payments are worked out by a different part of the app, called an optimizer
 **What has already happened today?** shows up only when something is due today. Tick what your balances already include, so it isn't counted twice.
 
 **Make your plan.**
-- **How far ahead** is usually 1 month. Choose longer if you're saving for something, because a plan can't see past its last day.
+- **How should it decide?** is explained under **How it decides** in this guide.
+- **Cash cushion** and **Pay extra on loans at this rate or more** are the two choices for Next best step.
+- **How far ahead** appears for Highest net worth by a date. It is usually 1 month. Choose longer if you're saving for something, because a plan can't see past its last day.
 - **Main account** is where your pay arrives and your bills are paid from. It starts as the first account you added. Choose any other one.
 - **Days of bills to keep in it** is how careful to be. Higher is safer. 0 turns it off.
 
@@ -400,7 +414,7 @@ What different people enter, and what to expect.
 
 **Enter:** each loan on its own, because their rates differ. Set a minimum in savings for emergencies.
 
-**Expect:** savings filled to their minimum first. Then extra money goes to the highest rate loan, unless your savings earn more than that loan costs.
+**Expect:** a cash cushion first. Then extra money goes to the loans at 6% or more, highest rate first. The rest get their regular payments while you save for retirement.
 
 ### Paycheck to paycheck
 
@@ -418,19 +432,19 @@ What different people enter, and what to expect.
 
 **Enter:** the trip, car, or down payment as a one-time spending item on its date.
 
-**Expect:** money held back for it instead of going to debt. Plan at least through that date. The plan warns you if it ends too soon.
+**Expect:** money held back for it when your pay before then won't cover it. Next best step looks up to a year ahead for these.
 
 ### Workplace retirement plan with a match
 
 **Enter:** pay before tax, a tax item for each tax, and the 401(k) with its match.
 
-**Expect:** it compares each dollar of your pay in the 401(k) with paying debt or saving. A match often wins, up to its limit. The answer depends on the yearly return and future tax rate you enter, which are guesses.
+**Expect:** the match comes right after your cash cushion. Anything more you put in counts as retirement savings, so it waits for your high-rate loans.
 
 ### No debt
 
 **Enter:** your accounts and investments with cautious yearly returns.
 
-**Expect:** minimums first, then whatever you gave the highest return. Investments can lose money, so keep what you'll need soon in an account minimum.
+**Expect:** a cash cushion first, then IRAs up to their yearly limits, then whatever you gave the highest return. Investments can lose money, so keep what you'll need soon in an account minimum.
 
 ### Couples and families
 
@@ -441,7 +455,7 @@ What different people enter, and what to expect.
 ## FAQ
 
 **Why does it never tell me to save?**
-Paying extra on a loan counts as saving, because it raises your net worth just the same. If you also want money in an IRA or investment, set **Build it up to at least** on that item. For cash, raise an account's minimum.
+With **Next best step**, retirement savings come after your cushion and your high-rate loans. Look at the list under **Do this today** to see how far away that is. To save sooner, raise the rate for extra loan payments, or set **Build it up to at least** on the IRA. Also check that the IRA has a yearly limit.
 
 **Where do my balances come from?**
 From you. They are the last numbers you saved, plus interest since then. If you use a bank plugin, new ones wait on My money, under Bank data, until you accept them.

@@ -16,8 +16,9 @@ folder where your data is kept.
 
 1. **My money:** add your checking account, income, bills, debts, and savings, one at a
    time, from an Excel file, or from your bank.
-2. **Plan:** check your balances, choose how far ahead to look, and press **Make my
-   plan**. It lists what to pay, move, and keep today. Do it any day you like.
+2. **Plan:** check your balances, choose how much cash to keep, and press **Make my
+   plan**. It works down a list of priorities (bills, cash cushion, employer match, high-rate
+   loans, retirement savings, other loans) and tells you what to pay, move, and keep today.
 3. Move the money yourself, then save what you did so your balances stay right.
 
 Every change shows what it saved, with an **Undo** button. For every page, button, and example
@@ -173,8 +174,8 @@ and `effect` if it can change your plan.
 
 Create `cashflow/Optimizers/less_debt.py`, then add
 `from .less_debt import less_debt` to `cashflow/Optimizers/__init__.py`. It returns
-the score to maximize, and you can pick it on **Plan**, under the rules
-it follows.
+the score to maximize, or a list of scores with the most important first. You can pick it
+on **Plan**, under **How should it decide?**
 
 ```python
 import cvxpy as cp

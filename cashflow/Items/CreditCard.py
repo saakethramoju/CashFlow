@@ -76,8 +76,8 @@ class CreditCard(Item):
         owed = self.accrue(self.balance, self.rate, charges - pay)
         self.require(owed <= slowest + charges)
         if len(t):  # pay the minimum, or everything
-            paid_off = cp.Variable(len(t), boolean=True)
-            self.require(pay[t] >= self.payment * (1 - paid_off))
-            self.require(owed[t] - charges[t] <= cp.multiply(slowest[t], 1 - paid_off))
+            self.paid_off = cp.Variable(len(t), boolean=True)
+            self.require(pay[t] >= self.payment * (1 - self.paid_off))
+            self.require(owed[t] - charges[t] <= cp.multiply(slowest[t], 1 - self.paid_off))
         self.worth = -owed
         return -pay
