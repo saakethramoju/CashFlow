@@ -120,7 +120,8 @@ def one_number(plugin):
     band(future, form, "Shaded: wide enough for 8 in 10 of its past misses", past)
 
     with st.expander("How each method did"):
-        st.caption("How much closer each one came than assuming no change, over the same past months. Below zero is worse.")
+        st.caption("How much closer each one came than assuming no change, over the same past months. Below zero is worse. "
+                   "The Guide explains each one, under Plugins.")
         table = pd.DataFrame({"Method": list(r["scores"]), "Closer by": [round(s * 100, 1) for s in r["scores"].values()]})
         st.dataframe(table.sort_values("Closer by", ascending=False), hide_index=True, width="stretch",
                      column_config={"Closer by": st.column_config.NumberColumn(format="%.1f%%")})

@@ -21,6 +21,8 @@ def page():
     st.title("Plugins")
     st.write("Optional extras. Your plan works without any of them. Each one says where its data comes from, what it "
              "changes in your plan, and where you'll see it.")
+    if st.button("See each one explained, with examples", icon=":material/menu_book:"):
+        open_page("guide", "Plugins")
     plugins = available()
     groups = sorted({cls.group for cls in plugins.values()},
                     key=lambda g: list(ORDER).index(g) if g in ORDER else len(ORDER))

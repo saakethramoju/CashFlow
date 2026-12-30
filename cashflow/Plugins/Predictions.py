@@ -13,8 +13,10 @@ class Predictions(Plugin):
     """Adds the Forecast page. It shows a likely range for your net worth, predicts rates and markets, and
     checks later whether your past plans were right.
 
-    neural_network: include a small neural network that learns from your data on this computer
-    chronos: include Chronos-3, a large AI model already trained on many kinds of data. First run
+    neural_network: one of the methods that compete on Rates and markets. It learns patterns from the past
+        of the number you pick, runs on this computer, and is used only when it beats the simpler ones. It
+        has no part in your plan
+    chronos: one more method for the same contest: a large AI model already trained on many kinds of data. First run
         pip install "chronos-forecasting>=3.0", which needs a few GB. It then downloads about 93 MB
         from Hugging Face once, and your numbers stay on this computer
     """

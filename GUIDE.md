@@ -81,7 +81,7 @@ If there is nothing to pay or move, leave your money where it is.
 
 Extra payments on a loan are hard to get back, so check those steps twice before you make them.
 
-## Where numbers come from
+## Data sources
 
 There are two separate groups of numbers. Mixing them up is the easiest way to get confused.
 
@@ -107,22 +107,7 @@ Treasury rates, stock market history, and Federal Reserve data. Plugins download
 
 Only one plugin lets public numbers into your plan: **Expected savings rates**. It takes the savings rate you entered and moves it up or down on later dates, the way the bond market expects. It never changes the rate you saved, and it hardly matters in a plan of 1 month.
 
-### What each plugin changes
-
-| Plugin | Its data comes from | Updates | What it changes in your plan |
-|---|---|---|---|
-| **Bank files** | Files you download from your bank | When you load a file | Balances you accept |
-| **Bank connections (Plaid)** | Your banks and lenders | Once a day | Balances, rates, and payments you accept |
-| **Find repeating bills and pay** | Your bank transactions | With new transactions | Nothing until you add a suggestion |
-| **Estimate everyday spending** | Your bank transactions | With new transactions | Nothing until you add a suggestion |
-| **Expected savings rates** | US Treasury rates | Once a day | What your savings earn on later dates |
-| **Good and bad markets** | The returns you entered | With each plan | Nothing. It adds a comparison |
-| **US Treasury rates** | The US Treasury | Once a day | Nothing by itself |
-| **US stock market history** | A free Dartmouth College data set | Once a week | Nothing |
-| **FRED economic data** | The Federal Reserve | Once a day | Nothing |
-| **Predictions** | Your History, and the data above | When you press a button | Nothing |
-
-"By itself" means when you open the app. Nothing runs while it's closed.
+What each plugin does is under **Plugins** in this guide.
 
 ### How to see where a number came from
 
@@ -139,6 +124,135 @@ Only one plugin lets public numbers into your plan: **Expected savings rates**. 
 **Market history** needs nothing from you. If you have investments, turn on **US stock market history** and **Predictions**, then press **Show my range** on Forecast. It replays real good and bad months from the past on your plan, to show how far your net worth could rise or fall. If you don't have investments, you can skip it.
 
 The app never buys or sells anything, and it doesn't follow individual stocks.
+
+## Plugins
+
+A plugin is an extra feature that you switch on or off. **You don't need any of them.** The plan works from the numbers you enter.
+
+They come in three kinds:
+- **Bring in your bank data,** so you type less.
+- **Follow rates and markets,** which only collects public numbers for charts and predictions.
+- **Get more from your plan,** which uses those numbers and yours.
+
+### All of them at a glance
+
+| Plugin | Its data comes from | Updates | What it changes in your plan |
+|---|---|---|---|
+| **Bank files** | Files you download from your bank | When you load a file | Balances you accept |
+| **Bank connections (Plaid)** | Your banks and lenders | Once a day | Balances, rates, and payments you accept |
+| **Find repeating bills and pay** | Your bank transactions | With new transactions | Nothing until you add a suggestion |
+| **Estimate everyday spending** | Your bank transactions | With new transactions | Nothing until you add a suggestion |
+| **Expected savings rates** | US Treasury rates | Once a day | What your savings earn on later dates |
+| **Good and bad markets** | The returns you entered | With each plan | Nothing. It adds a comparison |
+| **US Treasury rates** | The US Treasury | Once a day | Nothing by itself |
+| **US stock market history** | A free Dartmouth College data set | Once a week | Nothing |
+| **FRED economic data** | The Federal Reserve | Once a day | Nothing |
+| **Predictions** | Your History, and the data above | When you press a button | Nothing |
+
+"By itself" means when you open the app. Nothing runs while it's closed.
+
+### Bank files
+
+**What it does:** adds a place on My money, under Bank data, to load a file you downloaded from your bank. It reads the balance and the list of transactions.
+
+**Example:** you download last month's activity from your checking account and load it. CashFlow says the balance is now $2,410 and asks if you want to use it. You press yes, and your plan uses $2,410.
+
+**What the transactions are for:** the plan never uses them directly. They only help the two plugins that suggest bills and spending.
+
+### Bank connections (Plaid)
+
+**What it does:** the same as Bank files, without the downloading. Plaid is a company that links apps to banks. You sign in to your bank on Plaid's page, and CashFlow gets balances, transactions, and card and loan details.
+
+**What it needs:** your own Plaid account and its keys. Setting that up takes the most work of any plugin here. It can read your accounts but can't move money.
+
+### Find repeating bills and pay
+
+**What it does:** looks through your transactions for payments to the same name, of about the same size, at a steady pace. It suggests adding any that your items don't cover yet.
+
+**Example:** it sees $15.99 to the same streaming service around the 4th of each month, and suggests a monthly bill of $15.99. Press **Add** to use it or **Ignore** to hide it.
+
+**What it needs:** transactions from one of the bank plugins. A monthly bill has to show up at least 3 times.
+
+### Estimate everyday spending
+
+**What it does:** adds up everything in your transactions that isn't a regular bill, such as groceries, gas, and eating out. It takes the middle one of your last 6 months and suggests setting that much aside each week.
+
+**Example:** your months came to $640, $700, $720, $690, $1,300, and $710. It suggests about $163 a week, or $705 a month. The $1,300 month doesn't throw it off.
+
+**What it needs:** at least 2 full months of transactions.
+
+### Expected savings rates
+
+**What it does:** the plan normally assumes your savings rate never changes. This lets it drift up or down on later dates, the way bond prices suggest rates will move.
+
+**Example:** your savings earn 4%, and the bond market expects short rates to fall by half a point over a year. A 1-year plan would then use about 3.5% by the end, which makes paying off a loan look a little better.
+
+**Good to know:** this is the only plugin that changes your plan by itself. In a plan of 1 month it makes almost no difference. It needs US Treasury rates to be on.
+
+### Good and bad markets
+
+**What it does:** each time you make a plan, it makes two more: one where your investments return 10 points a year less than you expect, and one where they return 5 points more. A small table under your plan shows how each one ends.
+
+**How to use it:** look at the **Today's steps** column. "The same" means that today's advice doesn't depend on your guess about the market. "Different" means it does, so be careful with that step.
+
+**What it needs:** at least one investment. Without one, it shows nothing.
+
+### US Treasury rates
+
+**What it does:** saves the interest rates the US government pays, every business day. Savings accounts and money market funds tend to follow the shortest of these, so they hint at where your own savings rate may go.
+
+**On its own:** just a chart on Forecast. Expected savings rates and Predictions use it.
+
+### US stock market history
+
+**What it does:** saves how much the whole US stock market rose or fell in each month since 1926.
+
+**What it's for:** when Forecast shows how far your net worth could rise or fall, it borrows real good and bad stretches from this history. It isn't about any stock or fund you own.
+
+### FRED economic data
+
+**What it does:** saves other public numbers that you choose, such as inflation or the average savings rate in the country. They can be charted and predicted on Forecast. It needs a free key. Most people can skip it.
+
+### Predictions
+
+**What it does:** adds the Forecast page. It never changes your plan. The page has three parts.
+
+**1. My net worth.** Your plan shows one future, where everything goes as expected. This plays out 2,000 futures with different luck in the market and in your spending. "If things go badly" means that 1 in 10 of them ended lower than that.
+
+**2. Rates and markets.** Pick one number, such as the 3-month Treasury rate, and it guesses the next months. Several methods compete:
+
+| Method | How it guesses |
+|---|---|
+| No change | It stays where it is today. This is surprisingly hard to beat |
+| Average change | It keeps rising or falling at its usual pace |
+| Exponential smoothing, Theta, and ARIMA | Standard statistics that follow recent trends and seasons |
+| Neural network | It learns patterns from the past by itself. See below |
+| Chronos-3 (off unless you turn it on) | A large AI model, already trained on many kinds of data |
+
+Each method has to predict parts of the past it hasn't seen. The winner is used only if it beats "No change". If none does, the page says so and predicts no change.
+
+**3. Were past plans right?** Compares the net worth that old plans expected with what really happened.
+
+### What the neural network does
+
+It is one of the methods above, and nothing more. It takes one list of monthly numbers, such as 10 years of a Treasury rate. For each point in the past, it looks at the 12 months of changes before it and what came next. From many of these examples, it learns which patterns tend to lead to a rise or a fall. Then it looks at the latest 12 months and makes its guess.
+
+- **It is small:** 16 "neurons", where well-known AI models have billions of connections. It runs on your computer in seconds and sends nothing anywhere.
+- **It doesn't know about you.** It sees only the one list of numbers you picked. It doesn't give advice, choose your payments, or change your plan.
+- **It often loses.** With this little data, simple methods are usually as good or better. When it loses, it isn't used. You can see its score under **How each method did**.
+- **You can turn it off** under Predictions, in Settings. Nothing in your plan changes if you do.
+
+Your payments are worked out by a different part of the app, called an optimizer. It isn't AI. It does exact math on your numbers to find the best result, so the same numbers always give the same plan.
+
+### Which ones to turn on
+
+| If you want | Turn on |
+|---|---|
+| Only today's plan | None |
+| To find bills you forgot | Bank files, Find repeating bills and pay, Estimate everyday spending |
+| To know if your investments make today's steps risky | Good and bad markets |
+| To see a range for your future net worth | Predictions, and US stock market history if you have investments |
+| To make long plans, of a year or more | US Treasury rates, Expected savings rates |
 
 ## Every page
 
@@ -224,20 +338,7 @@ A record of your real plan.
 
 ### Plugins
 
-Optional extras that you switch on or off. The app works without any of them. Each one says whether it uses the internet and whether it can change your plan.
-
-| Plugin | Turn it on if |
-|---|---|
-| **Bank files** | You'd rather load a file from your bank than type balances |
-| **Bank connections (Plaid)** | You want to connect your bank directly, with your own Plaid account |
-| **Find repeating bills and pay** | You have bank transactions loaded and want it to spot items you forgot |
-| **Estimate everyday spending** | You have bank transactions loaded and don't know what you spend on groceries and similar |
-| **Good and bad markets** | You have investments and want to know if today's steps depend on the market |
-| **Expected savings rates** | Your plans are longer than a few months. It is the only one that changes your plan by itself |
-| **Predictions** | You want the Forecast page |
-| **US Treasury rates** | You want rates to chart and predict, or you use Expected savings rates |
-| **US stock market history** | You have investments and use the Forecast page |
-| **FRED economic data** | You want to follow other economic numbers. Most people can skip it |
+Optional extras that you switch on or off. The app works without any of them. Each one says where its data comes from, what it changes in your plan, and where you'll see it. **Plugins** in this guide explains them one by one.
 
 ### My data
 
@@ -302,7 +403,7 @@ What different people enter, and what to expect.
 
 **Expect:** one plan for the household. If you keep money separate, each person can use their own data folder.
 
-## Questions
+## FAQ
 
 **Where do my balances come from?**
 From you. They are the last numbers you saved, plus interest since then. If you use a bank plugin, new ones wait on My money, under Bank data, until you accept them.
