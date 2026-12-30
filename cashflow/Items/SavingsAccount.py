@@ -4,7 +4,8 @@ from cashflow.Item import Item, Money, Rate
 class SavingsAccount(Item):
     """Checking, savings, or cash management: money moves in and out freely.
 
-    rate: interest it pays per year
+    rate: interest it pays per year, from your bank's website. It doesn't update by itself, so
+        change it when your bank does
     minimum: filled first if the balance starts below it, then kept
     priority: when several are below their minimums, higher numbers fill first
     """

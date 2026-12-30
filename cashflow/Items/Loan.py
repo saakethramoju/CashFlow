@@ -10,6 +10,7 @@ class Loan(Item):
     """Any loan, such as for school, a car, or a home. The plan makes the required payment on every due
     date until it is gone, plus extra when that is the best use of your money.
 
+    rate: from your loan statement or the lender's website
     payment: the least you have to pay each time
     first: any due date
     taken: the date you will borrow it, for a loan you don't have yet

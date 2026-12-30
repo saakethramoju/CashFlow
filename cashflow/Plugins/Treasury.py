@@ -15,6 +15,8 @@ class Treasury(Plugin):
     """
     label, group = "US Treasury rates", "Follow rates and markets"
     where = ("forecast", "Rates and markets", "See the chart")
+    data_from = "The US Treasury's website. It is what the government pays to borrow, not what your bank pays you."
+    affects = "Nothing by itself. Expected savings rates uses it, if you turn that on."
     refresh, online = 1, "the US Treasury"
 
     def __init__(self, db, years: int = 10):

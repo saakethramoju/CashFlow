@@ -80,6 +80,7 @@ def one_number(plugin):
     left, right = st.columns([3, 1], vertical_alignment="bottom")
     name = left.selectbox("Which number?", list(series), index=list(series).index(first) if first in series else 0)
     months = right.number_input("Months ahead", 1, 24, 12)
+    st.caption(f"**This data comes from:** {plugin.origin(name)}")
     values, start, unit = series[name]
     key = ("number", name, months, len(values), plugin.neural_network, plugin.chronos)
     kept = st.session_state.setdefault("predictions", {})

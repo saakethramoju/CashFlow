@@ -14,6 +14,9 @@ class StockMarket(Plugin):
     """
     label, group = "US stock market history", "Follow rates and markets"
     where = ("forecast", "Rates and markets", "See the chart")
+    data_from = ("A free data set from Dartmouth College, with the whole US stock market's return each month. It has "
+                 "nothing to do with your own investments or trades.")
+    affects = "Nothing. It only makes the range on Forecast more realistic."
     refresh, online = 7, "Dartmouth College"
     notice = "Source: Kenneth R. French Data Library."
 

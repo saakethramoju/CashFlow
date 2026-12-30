@@ -16,6 +16,7 @@ class FRED(Plugin):
     """
     label, group = "FRED economic data", "Follow rates and markets"
     where = ("forecast", "Rates and markets", "See the chart")
+    data_from = "The Federal Reserve's public database."
     refresh, online = 1, "the Federal Reserve Bank of St. Louis"
     notice = ("This product uses the FRED® API but is not endorsed or certified by the Federal Reserve "
               "Bank of St. Louis. By using it, you agree to the "

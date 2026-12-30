@@ -131,7 +131,7 @@ class Database:
         return next(i for i in self.items(plan, closed=True) if i["id"] == item_id)
 
     def save_item(self, name, kind, settings, item_id=None, plan=None, source="My money"):
-        """source: where in the app it was saved, for the history."""
+        """source: where its numbers came from, for the history. Or {input: source}, if they differ."""
         if any(i["name"].lower() == name.lower() and i["id"] != item_id
                for i in self.items(plan, closed=True)):
             raise ValueError(f"There is already an item named {name}.")
@@ -178,7 +178,8 @@ class Database:
 
     def _log(self, item_id, settings, source, time=None):
         from .Planner import link_fields
-        steps = [("INSERT INTO history VALUES (?, ?, ?, ?, ?)", time or now(), item_id, field, value, source)
+        steps = [("INSERT INTO history VALUES (?, ?, ?, ?, ?)", time or now(), item_id, field, value,
+                  source.get(field, "My money") if isinstance(source, dict) else source)
                  for field, value in settings.items() if isinstance(value, (int, float))
                  and not isinstance(value, bool) and field not in link_fields()]
         if "balance" in settings:  # newer than anything a plugin found earlier
@@ -186,7 +187,7 @@ class Database:
         return steps
 
     def fix_history(self, fixes):
-        """Correct what was saved. fixes: {entry: {"value": x, "time": t}, or None to delete it}.
+        """Correct what was saved. fixes: {entry: {"value": x, "time": t, "source": s}, or None to delete it}.
 
         An item always uses its latest entry, so fixing that one also fixes the item.
         """

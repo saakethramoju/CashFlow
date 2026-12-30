@@ -6,6 +6,8 @@ import pandas as pd
 import streamlit as st
 
 from cashflow import Accounts, Optimizers, Planner
+from cashflow.Item import Money, Rate
+from cashflow.Plugin import active
 
 from .common import (CENTS, changed, count, current_plan, database, go_to, money, open_page, plan_through, saving, text,
                      what_if_banner)
@@ -75,23 +77,25 @@ def balances(db, items, number):
             left.info(f"{count(waiting, 'new number')} came in from your bank data.", icon=":material/sync:")
             if right.button("Review", width="stretch"):
                 open_page("money", "Bank data")
-        st.write("These are the balances you last saved, plus interest since then. CashFlow can't see your bank, so "
-                 "correct any that are different now.")
+        st.write("These balances and rates are the last ones you saved, plus interest since then. They don't update by "
+                 "themselves, so correct any that are different at your bank now.")
         st.write("All checked today." if not age else
                  f"Some were last checked {count(age, 'day')} ago. Compare them with your accounts.")
         with st.expander("Show balances", expanded=age > 0):
             st.caption("Type over anything that changed. Nothing is saved until you press a button below.")
+            came = {n["id"]: n["source"] for n in Planner.sources(db) if n["field"] == "balance"}
             table = pd.DataFrame({
                 "Item": [i["name"] for i in rows],
                 "Balance": [items[i["id"]].balance if i["id"] in items and entered[i["id"]]
                             else i["settings"].get("balance") for i in rows],
                 "Rate %": [None if (r := i["settings"].get("rate")) is None else r * 100 for i in rows],
+                "Where it came from": [came.get(i["id"]) for i in rows],
                 "Last checked": list(entered.values()),
             }, index=[i["id"] for i in rows]).astype({"Balance": float, "Rate %": float}).round(4)
             table["Balance"] = table["Balance"].round(2)
             version = st.session_state.get("balances-version", 0)
             edited = st.data_editor(
-                table, hide_index=True, width="stretch", height="content", disabled=["Item", "Last checked"],
+                table, hide_index=True, width="stretch", height="content", disabled=["Item", "Where it came from", "Last checked"],
                 key=f"balances-{version}", column_config={
                     "Balance": CENTS, "Last checked": st.column_config.DateColumn(),
                     "Rate %": st.column_config.NumberColumn(format="%.2f")})
@@ -248,6 +252,7 @@ def show(db, plan, result, step):
         did_it(db, result, moves, next(step))
     coming_up(result)
     outlook(result)
+    numbers_used(db, plan)
 
 
 def did_it(db, result, moves, number):
@@ -317,3 +322,24 @@ def outlook(result):
             for c in result["cases"]]
         st.markdown("\n".join(lines))
         st.caption("If today's steps stay the same, they don't depend on the guess. This table comes from a plugin.")
+
+
+def numbers_used(db, plan):
+    """Every number the plan started from, so nothing is a mystery."""
+    st.header("What this plan is based on")
+    changing = active(db, "adjust")
+    for plugin in changing:
+        st.write(f"**{plugin.label}** is on. What it changes: {plugin.affects}")
+    if not changing:
+        st.write("Only the numbers you saved. No plugin changed any of them.")
+    with st.expander("Every number, and where it came from"):
+        kinds = Planner.kinds()
+
+        def show(n):
+            kind = Planner.fields(kinds[n["type"]])[n["field"]][0]
+            return f"{n['value']:.2%}" if kind is Rate else f"${n['value']:,.2f}" if kind is Money else f"{n['value']:g}"
+
+        st.dataframe(pd.DataFrame([{"Item": n["item"], "Number": Planner.words(n["field"], kinds[n["type"]]), "Value": show(n),
+                                    "Where it came from": n["source"], "Saved on": n["day"]} for n in Planner.sources(db, plan)]),
+                     hide_index=True, width="stretch", column_config={"Saved on": st.column_config.DateColumn(format="MMM D, YYYY")})
+        st.caption("To change one, press Edit on My money.")

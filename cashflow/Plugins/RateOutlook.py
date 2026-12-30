@@ -18,6 +18,9 @@ class RateOutlook(Plugin):
     """
     label, group = "Expected savings rates", "Get more from your plan"
     effect, where, needs = "Changes your plan", ("plan", None, "Go to Plan"), "Treasury"
+    data_from = "The US Treasury rates plugin."
+    affects = "What your checking and savings accounts earn on later dates in a plan. The rates you saved stay the same."
+    updates = "Whenever US Treasury rates does."
 
     def __init__(self, db, follows: Rate = 1):
         self.setup()

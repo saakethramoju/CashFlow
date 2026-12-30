@@ -81,11 +81,70 @@ If there is nothing to pay or move, leave your money where it is.
 
 Extra payments on a loan are hard to get back, so check those steps twice before you make them.
 
+## Where numbers come from
+
+There are two separate groups of numbers. Mixing them up is the easiest way to get confused.
+
+### 1. Your numbers. These decide your plan
+
+Balances, pay, bills, loan rates, savings rates, and the returns you expect. **You enter these, and they stay the same until you change them.** The only exception is balances and loan details from a bank plugin, and you accept those first.
+
+| Number | Where to get it | When to update it |
+|---|---|---|
+| Account balances | Your bank's website, or a bank plugin | Before each plan |
+| Savings rate | Your bank's website. Look for "APY" | When your bank changes it. Check about once a month |
+| What you owe on loans and cards | The lender's website, or a bank plugin | Before each plan |
+| Loan and card rates | Your loan statement, or a bank connection | Rarely. Most loan rates are fixed |
+| Pay, bills, and required payments | Your pay stub and bills | When they change |
+| Investment and 401(k) returns | Your own guess. Nobody knows these | Rarely. Stay cautious |
+| Tax tables | Built into the app | They're for 2027 |
+
+Between updates, the app adds the interest that builds up on savings and loans, so those balances stay close.
+
+### 2. Public numbers. These are for information
+
+Treasury rates, stock market history, and Federal Reserve data. Plugins download them, and they update by themselves when you open the app. **They aren't your bank's rates, your investments, or your trades.** They feed the charts and predictions on Forecast.
+
+Only one plugin lets public numbers into your plan: **Expected savings rates**. It takes the savings rate you entered and moves it up or down on later dates, the way the bond market expects. It never changes the rate you saved, and it hardly matters in a plan of 1 month.
+
+### What each plugin changes
+
+| Plugin | Its data comes from | Updates | What it changes in your plan |
+|---|---|---|---|
+| **Bank files** | Files you download from your bank | When you load a file | Balances you accept |
+| **Bank connections (Plaid)** | Your banks and lenders | Once a day | Balances, rates, and payments you accept |
+| **Find repeating bills and pay** | Your bank transactions | With new transactions | Nothing until you add a suggestion |
+| **Estimate everyday spending** | Your bank transactions | With new transactions | Nothing until you add a suggestion |
+| **Expected savings rates** | US Treasury rates | Once a day | What your savings earn on later dates |
+| **Good and bad markets** | The returns you entered | With each plan | Nothing. It adds a comparison |
+| **US Treasury rates** | The US Treasury | Once a day | Nothing by itself |
+| **US stock market history** | A free Dartmouth College data set | Once a week | Nothing |
+| **FRED economic data** | The Federal Reserve | Once a day | Nothing |
+| **Predictions** | Your History, and the data above | When you press a button | Nothing |
+
+"By itself" means when you open the app. Nothing runs while it's closed.
+
+### How to see where a number came from
+
+- **My money:** the small gray line under each item says where its numbers came from, and when.
+- **Plan:** under your plan, **What this plan is based on** lists every number it used, with its source.
+- **History:** every number you ever saved, with its source.
+- **Forecast:** the line under the menu says where that data comes from.
+- **Plugins:** each one says where its data comes from and what it changes.
+
+### What to do with historical data
+
+**Your own history** builds up by itself as you save balances. Use it to see whether your net worth is growing, to fix a wrong number, and to check whether past plans were right. The more often you update your balances, the more useful it gets.
+
+**Market history** needs nothing from you. If you have investments, turn on **US stock market history** and **Predictions**, then press **Show my range** on Forecast. It replays real good and bad months from the past on your plan, to show how far your net worth could rise or fall. If you don't have investments, you can skip it.
+
+The app never buys or sells anything, and it doesn't follow individual stocks.
+
 ## Every page
 
 ### Plan
 
-**1. Check your balances.** The numbers come from what you last saved, plus interest since then. You saved them by typing them on My money, loading an Excel file, or accepting bank data.
+**1. Check your balances.** These are the balances and rates you last saved, plus interest since then. The table says where each one came from.
 - **Save my changes** saves what you typed over and uses it from now on.
 - **Try these without saving** puts the new numbers in a what-if, so your saved balances stay the same.
 - **Mark all as checked today** says that everything is still right.
@@ -104,6 +163,8 @@ Extra payments on a loan are hard to get back, so check those steps twice before
 **What's coming next** lists later dates. **Scheduled** items come from the dates you entered. Items that **may change** are decided again by each new plan, so don't act on them early.
 
 **Where this gets you** shows your net worth, debt, and interest on the last day. Net worth is everything you own minus everything you owe.
+
+**What this plan is based on** lists every number the plan used, where it came from, and whether a plugin changed anything.
 
 ### My money
 
@@ -246,8 +307,8 @@ What different people enter, and what to expect.
 **Where do my balances come from?**
 From you. They are the last numbers you saved, plus interest since then. If you use a bank plugin, new ones wait on My money, under Bank data, until you accept them.
 
-**Do balances update by themselves if I turn on plugins?**
-Not by themselves. Only **Bank files** and **Bank connections (Plaid)** can bring in balances, and you accept each one first. The other plugins never touch them.
+**Do balances and rates update by themselves?**
+No, not the ones your plan uses. **Bank files** and **Bank connections (Plaid)** can bring in new ones, and you accept them first. Your savings rate always comes from you. Treasury and other market rates do update by themselves, but they're separate.
 
 **How do I know my saved numbers are right?**
 Compare step 1 on Plan with your bank's website. Your bank is always right. If they differ, type the bank's number over the old one and save. Do this before each plan.

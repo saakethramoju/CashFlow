@@ -21,6 +21,9 @@ class Plugin:
     """
     label, group = None, "Other"
     effect = "Information only"  # or "Asks you first", or "Changes your plan"
+    data_from = None  # where its data comes from
+    affects = "Nothing."  # which numbers in your plan it can change
+    updates = None  # when its data changes, if it has no refresh
     where = None  # where its results show up: (page, part of that page, words for the button)
     needs = None  # another plugin it can't work without
     refresh = None  # run update() by itself every this many days

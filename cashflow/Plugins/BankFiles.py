@@ -25,6 +25,9 @@ class BankFiles(Plugin):
     """
     label, group = "Bank files", "Bring in your bank data"
     effect, where = "Asks you first", ("money", "Bank data", "Open Bank data")
+    data_from = "The files you download from your bank and load here."
+    affects = "Balances, but only the ones you accept on Bank data."
+    updates = "When you load a newer file."
 
     def __init__(self, db):
         self.setup()

@@ -400,6 +400,40 @@ def past_forecasts(db):
     return list(found.values())
 
 
+# ---- Where numbers come from ----
+
+SOURCES = {"My money": "You typed it on My money", "Plan": "You typed it on Plan",
+           "What you did": "The steps you said you did", "Excel file": "Your Excel file",
+           "History": "You corrected it on History", "Transactions": "A suggestion you accepted",
+           "Bank data": "Your bank", "": "An earlier version of the app"}
+
+
+def source_words(source):
+    """How a number got here, in plain words."""
+    if source.startswith("Bank data, "):
+        return f"Your bank ({source[11:]})"
+    return SOURCES.get(source, source)
+
+
+def sources(db, plan=None):
+    """Every number a plan starts from: where it came from, and when."""
+    latest = {(h["id"], h["field"]): h for h in history(db)}
+    real, found = {i["id"]: i for i in db.items()}, []
+    for item in db.items(plan):
+        for field, value in item["settings"].items():
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or not value or field in link_fields():
+                continue
+            entry = latest.get((item["id"], field))
+            if value == fields(kinds()[item["type"]]).get(field, (None, None))[1]:
+                entry = dict(source="The app's usual setting. You can change it", time=None)
+            if plan is not None and (item["id"] not in real or real[item["id"]]["settings"].get(field) != value):
+                entry = dict(source="You changed it in this what-if", time=None)
+            found.append(dict(id=item["id"], item=item["name"], type=item["type"], field=field, value=value,
+                              source=source_words(entry["source"]) if entry else SOURCES[""],
+                              day=date.fromisoformat(entry["time"][:10]) if entry and entry["time"] else None))
+    return found
+
+
 # ---- History ----
 
 def history(db):

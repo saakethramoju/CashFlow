@@ -20,6 +20,8 @@ class Predictions(Plugin):
     """
     label, group = "Predictions", "Get more from your plan"
     where = ("forecast", None, "Open Forecast")
+    data_from = "Your History, your transactions, and whatever the rate and market plugins saved."
+    updates = "Each time you press a button on Forecast."
 
     def __init__(self, db, neural_network: bool = True, chronos: bool = False):
         self.setup()
@@ -45,6 +47,16 @@ class Predictions(Plugin):
                                           SpendingEstimate(self.db).monthly(months=None).items()], "$")
         monthly = {name: (*by_month(rows), unit) for name, (rows, unit) in found.items() if rows}
         return {name: x for name, x in monthly.items() if len(x[0]) >= 2 * Forecast.SHORTEST}
+
+    def origin(self, name):
+        """Where a series comes from, in plain words."""
+        if name == "My net worth" or name.endswith(" balance"):
+            return "Your own balances, from every time you saved them (see History)."
+        if name == "My everyday spending":
+            return "The bank transactions you loaded or connected."
+        last = self.db.query("SELECT MAX(date) AS last FROM rates WHERE name = ?", name)[0]["last"]
+        return ("The US Treasury" if name.startswith("Treasury") else "Dartmouth College's stock market data set"
+                if name.startswith("US stock market") else "The Federal Reserve's database") + f", saved through {last}."
 
     def predict(self, name, months=12):
         values, _, unit = self.series()[name]

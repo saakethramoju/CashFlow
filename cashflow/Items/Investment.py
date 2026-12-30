@@ -4,7 +4,7 @@ from cashflow.Item import Item, Money, Rate
 class Investment(Item):
     """A brokerage account, IRA, or anything else you put money into and leave there.
 
-    rate: the yearly return you expect. A guess, so stay cautious
+    rate: the yearly return you expect. It is your own guess, not market data, so stay cautious
     limit: the most you may put in each calendar year, such as an IRA limit
     contributed: already put in this calendar year
     """

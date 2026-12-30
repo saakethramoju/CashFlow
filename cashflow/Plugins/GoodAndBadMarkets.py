@@ -12,6 +12,9 @@ class GoodAndBadMarkets(Plugin):
     """
     label, group = "Good and bad markets", "Get more from your plan"
     where = ("plan", None, "Go to Plan")
+    data_from = "The yearly returns you entered for your investments, moved down and up."
+    affects = "Nothing. It adds a comparison below your plan."
+    updates = "Each time you make a plan."
 
     def __init__(self, db, worse: Rate = 0.10, better: Rate = 0.05):
         self.setup()

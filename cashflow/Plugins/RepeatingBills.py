@@ -7,6 +7,9 @@ class RepeatingBills(Plugin):
     to your items. You approve each one."""
     label, group = "Find repeating bills and pay", "Get more from your plan"
     effect, where = "Asks you first", ("money", "Items", "See suggestions")
+    data_from = "The bank transactions you loaded or connected."
+    affects = "Nothing until you press Add on a suggestion. Then it is an item like any other."
+    updates = "When new transactions come in."
 
     def __init__(self, db):
         self.setup()

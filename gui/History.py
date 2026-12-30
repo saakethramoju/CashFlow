@@ -95,14 +95,14 @@ def entries(db, history):
         "Saved on": [datetime.fromisoformat(h["time"]) for h in rows], "Item": [h["item"] for h in rows],
         "Number": [Planner.words(h["field"]) + (", %" if percent(h) else "") for h in rows],
         "Value": [round(h["value"] * (100 if percent(h) else 1), 4) for h in rows],
-        "Saved from": [h["source"] for h in rows],
-        "In use": [latest[h["id"], h["field"]] == h["entry"] for h in rows], "Delete": False},
+        "In use": [latest[h["id"], h["field"]] == h["entry"] for h in rows], "Delete": False,
+        "Where it came from": [Planner.source_words(h["source"]) for h in rows]},
         index=[h["entry"] for h in rows])
     version = st.session_state.get("entries-version", 0)
     edited = st.data_editor(
         table, hide_index=True, width="stretch", height=min(38 + 35 * len(rows), 560),
-        key=f"entries-{name}-{version}", disabled=["Item", "Number", "Saved from", "In use"],
-        column_config={"Saved on": st.column_config.DatetimeColumn(format="MMM D, YYYY, h:mm a", max_value=datetime.now()),
+        key=f"entries-{name}-{version}", disabled=["Item", "Number", "Where it came from", "In use"],
+        column_config={"Saved on": st.column_config.DatetimeColumn(format="M/D/YY, h:mm a", max_value=datetime.now()),
                        "Value": st.column_config.NumberColumn(format="localized", required=True)})
     fixes = {}
     for h in rows:
@@ -110,7 +110,7 @@ def entries(db, history):
         if new["Delete"]:
             fixes[h["entry"]] = None
         elif old["Value"] != new["Value"] or old["Saved on"] != new["Saved on"]:
-            fixes[h["entry"]] = {"value": float(new["Value"]) / (100 if percent(h) else 1)} if \
+            fixes[h["entry"]] = {"value": float(new["Value"]) / (100 if percent(h) else 1), "source": "History"} if \
                 old["Value"] != new["Value"] else {}
             if old["Saved on"] != new["Saved on"] and pd.notna(new["Saved on"]):
                 fixes[h["entry"]]["time"] = new["Saved on"].isoformat(timespec="seconds")

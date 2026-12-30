@@ -20,6 +20,9 @@ class Plaid(Plugin):
     """
     label, group = "Bank connections (Plaid)", "Bring in your bank data"
     effect, where = "Asks you first", ("money", "Bank data", "Open Bank data")
+    data_from = "Your own banks and lenders, through Plaid."
+    affects = "Balances, and the rates and payments of cards and loans, but only the ones you accept on Bank data."
+    refresh = 1
     online = "Plaid, which passes along your bank data"
     kinds = KINDS
 

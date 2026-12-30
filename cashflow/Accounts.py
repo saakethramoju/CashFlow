@@ -32,7 +32,7 @@ def proposals(db):
             if field == "balance" and old is not None and \
                     account["time"][:10] < db.updated(item["id"], "balance").isoformat():
                 continue  # yours is newer
-            found.append(dict(account=account["id"], item_id=item["id"], item=item["name"],
+            found.append(dict(account=account["id"], **{"from": account["name"]}, item_id=item["id"], item=item["name"],
                               field=field, old=old, new=new, time=account["time"]))
     return found
 
@@ -41,7 +41,7 @@ def accept(db, chosen):
     """Put these numbers in your real plan, dated when they were true."""
     for p in chosen:
         day = p["time"][:10]
-        db.update({p["item_id"]: {p["field"]: p["new"]}}, "Bank data",
+        db.update({p["item_id"]: {p["field"]: p["new"]}}, f"Bank data, {p['from']}",
                   None if day == date.today().isoformat() else f"{day}T23:59:59")
 
 

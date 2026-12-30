@@ -9,7 +9,8 @@ from .common import changed, database, open_page, text
 from .Money import ask
 
 ORDER = {"Bring in your bank data": "So you don't have to type balances. Pick either one, or neither.",
-         "Follow rates and markets": "Saves outside numbers on this computer. They feed the Forecast page.",
+         "Follow rates and markets": "Public numbers about the economy. They aren't your bank's rates or your "
+                                     "investments. They feed the Forecast page.",
          "Get more from your plan": "Uses what you've entered and brought in."}
 PAGES = {"plan": "Plan", "money": "My money", "forecast": "Forecast"}
 EFFECTS = {"Information only": "gray", "Asks you first": "blue", "Changes your plan": "orange"}
@@ -18,8 +19,8 @@ EFFECTS = {"Information only": "gray", "Asks you first": "blue", "Changes your p
 def page():
     db = database()
     st.title("Plugins")
-    st.write("Optional extras. Your plan works without any of them. Each one says what it does, where you'll see it, "
-             "and whether it can affect your plan.")
+    st.write("Optional extras. Your plan works without any of them. Each one says where its data comes from, what it "
+             "changes in your plan, and where you'll see it.")
     plugins = available()
     groups = sorted({cls.group for cls in plugins.values()},
                     key=lambda g: list(ORDER).index(g) if g in ORDER else len(ORDER))
@@ -49,12 +50,19 @@ def card(db, name, cls):
     right.toggle("On" if on else "Off", key=f"on-{name}", on_change=switch, args=(db, name, not on))
     st.write(text(general))
     about = []
+    if cls.data_from:
+        about.append(f"**Its data comes from:** {cls.data_from}")
+    about.append(f"**What it changes in your plan:** {cls.affects}")
+    if cls.refresh:
+        about.append(f"**Updates:** By itself, {'once a day' if cls.refresh == 1 else f'every {cls.refresh} days'}, "
+                     "when you open the app.")
+    elif cls.updates:
+        about.append(f"**Updates:** {cls.updates}")
     if cls.where:
         about.append(f"**Where you'll see it:** {PAGES[cls.where[0]]}" + (f", under {cls.where[1]}" if cls.where[1] else ""))
     if cls.online:
         about.append(f"**Contacts:** {cls.online}")
-    if about:
-        st.caption("  \n".join(about))
+    st.caption(text("  \n".join(about)))
     if not on:
         return
     if cls.needs and not state(db, cls.needs)["on"]:

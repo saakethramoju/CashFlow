@@ -80,7 +80,7 @@ def items_part(db, plan):
     kinds = Planner.kinds()
     groups = sorted({c.group for c in kinds.values()},
                     key=lambda g: list(GROUPS).index(g) if g in GROUPS else len(GROUPS))
-    main = Planner.main_account(db, plan)
+    main, numbers = Planner.main_account(db, plan), Planner.sources(db, plan)
     for group in groups:
         st.subheader(group)
         with st.container(horizontal=True, vertical_alignment="center"):
@@ -92,7 +92,7 @@ def items_part(db, plan):
         if rows:
             with st.container(border=True):
                 for item in rows:
-                    line(db, plan, item, item["id"] == main)
+                    line(db, plan, item, item["id"] == main, origin(n for n in numbers if n["id"] == item["id"]))
 
 
 def suggestions(db):
@@ -112,14 +112,24 @@ def suggestions(db):
                 item = s.get("item_id") and db.item(s["item_id"])
                 if item:
                     item["settings"] |= {"value": value}
-                edit(db, None, s["type"], item or None, s)
+                edit(db, None, s["type"], item or None, s | {"source": "Transactions"})
             if skip.button("Ignore", key=f"skip-{s['name']}", width="stretch"):
                 with saving(db, f"{s['name']} won't be suggested again."):
                     db.save_setting("ignored", [*ignored, s["name"]])
                 st.rerun()
 
 
-def line(db, plan, item, main):
+def origin(numbers):
+    """Where an item's main numbers came from, such as "Balance and yearly rate: Your Excel file, Dec 29"."""
+    groups = {}
+    for n in numbers:
+        if n["field"] in ("balance", "value", "rate"):
+            where = n["source"] + (f", {Planner.short(n['day'])}" if n["day"] else "")
+            groups.setdefault(where, []).append(Planner.words(n["field"], Planner.kinds()[n["type"]]))
+    return [f"{' and '.join(names).capitalize()}: {where}" for where, names in groups.items()]
+
+
+def line(db, plan, item, main, origins):
     s, name, detail, button = item["settings"], *st.columns([5, 6, 2], vertical_alignment="center")
     badges = [":primary-badge[Main account]"] if main else []
     if item["status"] and not item["closed"]:
@@ -148,9 +158,7 @@ def line(db, plan, item, main):
     if gaps:
         cls = Planner.kinds()[item["type"]]
         facts = [f"Needs {', '.join(Planner.words(g, cls) for g in gaps).lower()}"]
-    checked = f"  \n:small[:gray[Checked {Planner.short(db.updated(item['id'], 'balance'))}]]" \
-        if s.get("balance") is not None and plan is None else ""
-    detail.markdown(" · ".join(facts) + checked)
+    detail.markdown(" · ".join(facts) + "".join(f"  \n:small[:gray[{text(x)}]]" for x in origins))
     if button.button("Edit", key=f"edit{item['id']}", width="stretch"):
         edit(db, plan, item["type"], item)
 
@@ -182,8 +190,10 @@ def form(db, plan, kind, item, preset):
                     raise ValueError("Give it a name.")
                 read_brackets(settings.get("brackets"))
                 with saving(db, f"Saved {name.strip()}" + (" in this what-if." if plan is not None else ".")):
+                    given = preset.get("settings", {})  # numbers you left as they came
                     saved = db.save_item(name.strip(), kind, {f: settings[f] for f in everything},
-                                         item and item["id"], plan)
+                                         item and item["id"], plan, {f: preset["source"] for f in everything
+                                                                     if f in given and given[f] == settings[f]})
                     if preset.get("account"):
                         db.link_account(preset["account"], saved)
             except ValueError as problem:

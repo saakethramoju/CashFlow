@@ -204,7 +204,7 @@ def accounts(db, edit):
             if not a["item_id"] and add.button("", icon=":material/add:", key=f"new-{a['id']}",
                                                help="Add it as a new item"):
                 edit(db, None, facts.get("kind") or ("CreditCard" if debt else "SavingsAccount"), None,
-                     {"name": a["name"], "settings": facts, "account": a["id"]})
+                     {"name": a["name"], "settings": facts, "account": a["id"], "source": f"Bank data, {a['name']}"})
             with off.popover("", icon=":material/delete:"):
                 st.write("This removes the account and its transactions from CashFlow. Your items stay.")
                 if st.button("Remove", key=f"remove-{a['id']}"):
