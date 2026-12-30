@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from dateutil.relativedelta import relativedelta
 
 from . import Optimizers
-from .Item import SEMIMONTHLY, Every, Item
+from .Item import MONTH, SEMIMONTHLY, Every, Item
 from .Items import *
 from .Optimizer import Optimizer
 from .Plugin import active
@@ -105,6 +105,14 @@ def from_text(kind, value):
 
 # ---- Build ----
 
+class _Dates:
+    """Just enough of an Item to list its dates."""
+    skip, _occurrence = None, Item._occurrence
+
+    def __init__(self, first, every):
+        self.first, self.every = first, every
+
+
 class _Reserve(Item):
     """Keeps enough in the main account today for the bills due soon.
 
@@ -162,6 +170,11 @@ def build(db, plan=None):
             since, values["taken"] = max(since, values["taken"]), None
         if cls.fixed_rate and not values.get("taken") and not values.get("in_full"):  # interest since the balance was entered
             values["balance"] *= math.exp((values["rate"] or 0) * (today - since).days / 365)
+        if values.get("statement") is not None:  # it is only for the first due date after you entered it
+            entered = db.updated(item_id, "statement")
+            due = values["first"] and min(Item.dates(_Dates(values["first"], cls.every), entered, entered + 2 * MONTH))
+            if due and (due < today or due == today and item_id in handled):
+                values["statement"] = None
         if "contributed" in values and db.updated(item_id, "contributed").year < today.year:
             values["contributed"] = 0
 
@@ -282,12 +295,12 @@ def advise(items, main, days):
         if item.debt:
             extra = amount - (cost if due else 0)
             action = "Pay" if amount else ""
-            why = ("Due today. Paying in full avoids interest" if due and getattr(item, "in_full", False) else
+            why = ("Due today. Paying this much avoids interest" if due and getattr(item, "in_full", False) else
                    "Required payment" if due and extra < 1 else
                    f"${cost:,.2f} required, plus extra to save {rate} interest" if due else
                    f"Extra payment, saves {rate} interest" if amount else
                    f"You borrow this on {short(item.taken)}" if getattr(item, "taken", None) else
-                   "Nothing owed right now" if not cost else
+                   "Nothing due right now" if not cost else
                    f"${min(cost, item.balance):,.2f} due {short(upcoming)}" if upcoming else "")
         elif hasattr(item, "balance"):
             action = "Move into" if amount > 0 else "Take out of" if amount < 0 else ""

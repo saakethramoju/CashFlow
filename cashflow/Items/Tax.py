@@ -25,9 +25,21 @@ class Tax(Item):
                  deduction: Money = 0, credit: Money = 0, pretax: Employer401k = None):
         self.setup()
 
+    def rates(self):
+        """([(yearly income, rate from there on), ...], deduction, credit)"""
+        return TAX_TABLES[self.table] if self.table else (read_brackets(self.brackets), self.deduction, self.credit)
+
+    @property
+    def usual(self):
+        """The tax on one paycheck, before any workplace plan lowers it."""
+        steps, deduction, credit = self.rates()
+        times = per_year(self.salary.every)
+        income, ends = times * self.salary.value - deduction, [start for start, _ in steps[1:]] + [float("inf")]
+        tax = sum(rate * max(0, min(income, end) - start) for (start, rate), end in zip(steps, ends))
+        return max(0, tax - credit) / times
+
     def evaluate(self):
-        steps, deduction, credit = (TAX_TABLES[self.table] if self.table else
-                                    (read_brackets(self.brackets), self.deduction, self.credit))
+        steps, deduction, credit = self.rates()
         paychecks = per_year(self.salary.every)
         pay = self.salary.value * self.salary.due
         if self.pretax is not None:

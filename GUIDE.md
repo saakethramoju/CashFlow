@@ -303,8 +303,14 @@ Count each cost once. If you buy groceries with a credit card, enter them as tha
 
 **Edit** opens an item:
 - **More options** has the settings that most people can skip.
-- **Make this my main account** makes your pay arrive there and your bills come out of it.
-- **Close** stops using an item but keeps its history. **Delete** removes both.
+- **Close it** if you don't have it anymore. The plan stops using it, and its history stays.
+- **Delete it** only if you added it by mistake. That erases its history too.
+
+**Main account** is a menu under Accounts. Pick the account your pay goes into and your bills come out of.
+
+**Credit cards** have two amounts. **You owe now** is everything on the card today. **Statement balance** is the part due on the next due date. Paying the statement balance on time avoids interest. The minimum payment only avoids a late fee, and interest is charged on the rest.
+
+**Tax on pay** shows about how much each tax takes from a paycheck. Press Edit to see its rates. You need these only for pay you entered before tax.
 
 **Excel file** is for many items at once. Download it, fill it in, and load it back. Items you leave out of the file stay as they are.
 
@@ -421,7 +427,7 @@ Press **Undo** on the message that appears. Later, fix it on History, or go back
 Enter the amount you really moved. If you skipped a step, enter 0.
 
 **Is it tied to one bank or account?**
-No. The main account can be any checking or savings account you add. Change it on Plan, or with Edit on My money.
+No. The main account can be any checking or savings account you add. Change it on Plan, or under Accounts on My money.
 
 **Can I ignore a step?**
 Yes. The next plan starts from your real balances, whatever you did.

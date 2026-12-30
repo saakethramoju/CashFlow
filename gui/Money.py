@@ -80,7 +80,7 @@ def items_part(db, plan):
     kinds = Planner.kinds()
     groups = sorted({c.group for c in kinds.values()},
                     key=lambda g: list(GROUPS).index(g) if g in GROUPS else len(GROUPS))
-    main, numbers = Planner.main_account(db, plan), Planner.sources(db, plan)
+    main, numbers, built = Planner.main_account(db, plan), Planner.sources(db, plan), Planner.build(db, plan)[1]
     for group in groups:
         st.subheader(group)
         with st.container(horizontal=True, vertical_alignment="center"):
@@ -89,10 +89,24 @@ def items_part(db, plan):
                 if st.button(f"Add {named(kind)}", key=f"add{kind}", icon=":material/add:"):
                     edit(db, plan, kind, None)
         rows = [i for i in items if kinds[i["type"]].group == group]
+        if group == "Accounts" and plan is None:
+            pick_main(db, main)
         if rows:
             with st.container(border=True):
                 for item in rows:
-                    line(db, plan, item, item["id"] == main, origin(n for n in numbers if n["id"] == item["id"]))
+                    line(db, plan, item, item["id"] == main, origin(n for n in numbers if n["id"] == item["id"]), built)
+
+
+def pick_main(db, main):
+    accounts = {i["id"]: i["name"] for i in db.items() if i["type"] == "SavingsAccount"}
+    if len(accounts) < 2:
+        return
+    chosen = st.selectbox("Main account: your pay goes in here, and your bills come out of here", list(accounts),
+                          index=list(accounts).index(main), format_func=accounts.get, key=f"main-{main}")
+    if chosen != main:
+        with saving(db, f"{accounts[chosen]} is now your main account."):
+            db.save_setting("main", chosen)
+        st.rerun()
 
 
 def suggestions(db):
@@ -129,7 +143,7 @@ def origin(numbers):
     return [f"{' and '.join(names).capitalize()}: {where}" for where, names in groups.items()]
 
 
-def line(db, plan, item, main, origins):
+def line(db, plan, item, main, origins, built):
     s, name, detail, button = item["settings"], *st.columns([5, 6, 2], vertical_alignment="center")
     badges = [":primary-badge[Main account]"] if main else []
     if item["status"] and not item["closed"]:
@@ -148,6 +162,8 @@ def line(db, plan, item, main, origins):
         facts.append(f"{s['rate']:.2%}")
     if s.get("payment") and not s.get("in_full"):
         facts.append(f"{money(s['payment'])} due")
+    if s.get("in_full") and s.get("statement") is not None:
+        facts.append(f"{money(s['statement'])} on the statement")
     if "in_full" in s and s.get("first"):  # a card is due every month
         facts.append(("paid in full, " if s["in_full"] else "paid over time, ") + f"due on day {int(s['first'][8:])}")
     if s.get("every") and s.get("first"):
@@ -155,6 +171,9 @@ def line(db, plan, item, main, origins):
                      else f"on {Planner.short(date.fromisoformat(s['first']))}")
     if s.get("table") or s.get("brackets"):
         facts.append(s.get("table") or s["brackets"])
+        if tax := built.get(item["id"]):
+            facts.append(f"about {money(tax.usual)} of each {money(tax.salary.value)} paycheck "
+                         f"({tax.usual / (tax.salary.value or 1):.1%})")
     if gaps:
         cls = Planner.kinds()[item["type"]]
         facts = [f"Needs {', '.join(Planner.words(g, cls) for g in gaps).lower()}"]
@@ -173,6 +192,14 @@ def form(db, plan, kind, item, preset):
     cls = Planner.kinds()[kind]
     general, notes = Planner.about(cls)
     st.caption(general)
+    if table := item and item["settings"].get("table"):
+        with st.expander(f"See the rates in {table}"):
+            steps, deduction, credit = TAX_TABLES[table]
+            ends = [money(start, 0) for start, _ in steps[1:]] + ["and up"]
+            st.markdown("\n".join([f"| Yearly income{', after the untaxed part' * bool(deduction)} | Rate |", "|---|---|"] + [
+                f"| {money(start, 0)} {'to ' * (end != 'and up')}{end} | {rate * 100:g}% |" for (start, rate), end in zip(steps, ends)]))
+            st.caption(f"The first {money(deduction, 0)} of yearly income isn't taxed. " * bool(deduction)
+                       + f"{money(credit)} a year is taken off the tax. " * bool(credit) + "Built into the app.")
     with st.form("item", border=False):
         real = item is None or plan is None or item["plan_id"]
         name = st.text_input("Name", value=item["name"] if item else preset.get("name", ""), disabled=not real)
@@ -206,23 +233,23 @@ def form(db, plan, kind, item, preset):
 
 def more(db, plan, item):
     st.divider()
-    if plan is None and item["type"] == "SavingsAccount" and item["id"] != Planner.main_account(db):
-        if st.button("Make this my main account", help="Your pay arrives here and your bills are paid from here."):
-            with saving(db, f"{item['name']} is now your main account."):
-                db.save_setting("main", item["id"])
-            st.rerun()
     if item["status"] == "changed" and st.button("Go back to the real one", help="Drops what this what-if changed."):
         with saving(db, f"{item['name']} matches your real plan again."):
             db.undo_change(plan, item["id"])
         st.rerun()
-    leave = "Leave out of this what-if" if plan is not None else "Close (stop using it, keep its history)"
+    if plan is None:
+        st.caption("**Close** it if you don't have it anymore. Your plan stops using it, and all of its history stays. "
+                   "You can bring it back.  \n**Delete** it only if you added it by mistake. That also erases its "
+                   "history.")
+    leave = "Leave out of this what-if" if plan is not None else "Close it and keep its history"
     if st.button("Bring back" if item["closed"] else leave):
         with saving(db, f"{item['name']} is {'back in' if item['closed'] else 'left out of'} "
-                        f"{'this what-if' if plan is not None else 'your plan'}."):
+                        f"{'this what-if' if plan is not None else 'your plan'}."
+                        + " Its history is kept." * (plan is None and not item["closed"])):
             db.close_item(item["id"], not item["closed"], plan)
         st.rerun()
     if (plan is None or item["plan_id"]) and st.button(
-            "Delete (also deletes its history)" if plan is None else "Delete"):
+            "Delete it and its history" if plan is None else "Delete"):
         with saving(db, f"Deleted {item['name']}."):
             db.delete_item(item["id"])
         st.rerun()
