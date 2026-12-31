@@ -277,6 +277,8 @@ Your payments are worked out by a different part of the app, called an optimizer
 
 ## Every page
 
+**Calculator**, at the bottom of the menu, opens a small window that stays with you on every page. While it is open, click any number on the page to add it to your math, or drag over several in a table. A table only reads the rows you can see. You can also type, and **Loan** works out a monthly payment. It never changes your plan.
+
 ### Plan
 
 **1. Check your balances.** These are the balances and rates you last saved, plus interest since then. The table says where each one came from.
@@ -379,6 +381,8 @@ My money and Plan normally show your **real plan**. A what-if is a separate copy
 - **Compare** puts your plans side by side: net worth, debt, interest, lowest cash, and where the money goes.
 - **Use it for real** puts its changes in your real plan. **Delete** drops it.
 
+**A car or anything else you finance:** add a **Loan** for the amount you'd borrow, and set **Date you will borrow it** under More options. Add the down payment as a one-time bill, and insurance as a monthly one. Then open **What's in your cushion** on Plan and untick the down payment, so it isn't held twice.
+
 ### Forecast
 
 Appears when the Predictions plugin is on. It never changes your plan.
@@ -392,7 +396,7 @@ A record of your real plan.
 - **Over time** charts your net worth, or any one item.
 - **Every saved number** lists each number, when you saved it, and on which page. Fix or delete any wrong one.
 - **Past plans** shows what each plan said and what you did.
-- **Transactions** lists everything from the bank files or connections you brought in. Pick an account, month, or category to see its total.
+- **Transactions** lists everything from the bank files or connections you brought in. Pick an account, month, or category, or type part of a description, to see the total.
 
 ### Plugins
 

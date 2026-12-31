@@ -53,7 +53,8 @@ def transactions(rows):
                              format_func=lambda x: f"{x:%B %Y}" if x else "All months")
     category = right.selectbox("Category", [None, *sorted({r["category"] or "No category" for r in rows})],
                                format_func=lambda x: x or "All categories")
-    rows = [r for r in rows[::-1] if account in (None, r["account"]) and month in (None, r["date"].replace(day=1))
+    words = st.text_input("Description has", placeholder="Such as a store's name").strip().lower()
+    rows = [r for r in rows[::-1] if words in r["name"].lower() and account in (None, r["account"]) and month in (None, r["date"].replace(day=1))
             and category in (None, r["category"] or "No category")]
     out, into = (sum(r["amount"] for r in rows if r["amount"] * sign > 0) for sign in (-1, 1))
     st.markdown(f"**{count(len(rows), 'transaction')}**: {money(-out)} out, {money(into)} in")

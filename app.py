@@ -5,7 +5,7 @@ import streamlit as st
 
 from cashflow import Location
 from cashflow.Plugin import active
-from gui import Data, Forecast, Guide, History, Money, Plan, Plugins, Settings, Welcome, WhatIfs
+from gui import Calculator, Data, Forecast, Guide, History, Money, Plan, Plugins, Settings, Welcome, WhatIfs
 from gui.common import apply_look, changed, database, plan_name, show_notice
 
 st.set_page_config(page_title="CashFlow", page_icon="💵")
@@ -44,6 +44,9 @@ if len(plans) > 1:
     with st.sidebar:
         st.selectbox("You're working on", plans, key="plan", format_func=lambda i: plan_name(db, i),
                      help="Your real plan, or one of your what-ifs. This applies to Plan, My money, and Forecast.")
+
+with st.sidebar:
+    Calculator.button()
 
 # Back up once a day, and refresh the plugins that ask for it
 db.back_up()

@@ -6,7 +6,7 @@ openpyxl
 python-dateutil
 rich
 pandas
-streamlit>=1.50
+streamlit>=1.51
 keyring
 requests
 scikit-learn
