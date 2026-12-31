@@ -21,7 +21,7 @@ class CreditCard(Item):
     rate: only used if you don't pay in full
     payment: the smallest payment allowed each month. Only used if you don't pay in full
     """
-    label, group = "Credit card", "Debts"
+    label, group = "Credit card", "Bills and spending"
     labels = {"balance": "You owe now", "statement": "Statement balance", "first": "Due date", "payment": "Minimum payment"}
     main = "statement", "in_full", "spending"
     debt = fixed_rate = True
