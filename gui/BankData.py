@@ -155,7 +155,8 @@ def columns(db, plugin, file):
                           placeholder="Choose one, or type a new name", key=f"account-{file.file_id}")
     kinds = {"Bank account": None, "Credit card": "CreditCard", "Loan": "Loan"}
     old = next((a["facts"] for a in db.accounts() if a["source"] == "File" and a["name"] == name), {})
-    was = old.get("kind") or ("CreditCard" if old.get("debt") else None)
+    looks_like_card = not old and plugin.spending_is_positive(rows, guess)
+    was = old.get("kind") or ("CreditCard" if old.get("debt") or looks_like_card else None)
     is_a = right.radio("What is it?", list(kinds), index=list(kinds.values()).index(was), horizontal=True,
                        key=f"kind-{file.file_id}-{name}")
     debt = kinds[is_a] is not None
