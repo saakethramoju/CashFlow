@@ -241,15 +241,17 @@ def spending(db):
     months = full or sorted({r["date"].replace(day=1) for r in rows})[-6:]
     table = pd.DataFrame([dict(Category=r["category"] or "No category", month=r["date"].replace(day=1), spent=-r["amount"])
                           for r in rows]).pivot_table("spent", "Category", "month", "sum", fill_value=0.0)
-    table = table.reindex(columns=months, fill_value=0.0)
-    table.insert(0, "Average a month", table.mean(axis=1))
+    late = [m for m in table.columns if full and m > full[-1]]  # not complete yet, so not in the average
+    table = table.reindex(columns=[*months, *late], fill_value=0.0)
+    table.insert(0, "Average a month", table[months].mean(axis=1))
     table = table[(table.abs() >= 0.005).any(axis=1)].sort_values("Average a month", ascending=False)
-    table.columns = ["Average a month"] + [f"{m:%b %Y}" for m in months]
+    table.columns = ["Average a month"] + [f"{m:%b %Y}" for m in months] + [f"{m:%b %Y} so far" for m in late]
     st.markdown(f"You spend about **{money(table['Average a month'].sum(), 0)} a month**, from {count(len(months), 'month')}"
                 f"{'' if full else ' that may not be complete'}.")
     st.dataframe(table.reset_index(), hide_index=True, width="stretch",
                  column_config={name: CENTS for name in table.columns})
-    st.caption("Refunds are subtracted. Card payments and moves between your own accounts are left out. This is only for "
+    st.caption(("Months marked \"so far\" aren't in the average. " if late else "") +
+               "Refunds are subtracted. Card payments and moves between your own accounts are left out. This is only for "
                "you to see. Your plan uses what you enter under Items.")
 
 
