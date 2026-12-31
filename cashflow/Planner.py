@@ -226,10 +226,14 @@ def way(db, plan=None):
 
 
 def look_ahead(items):
-    """How far next_best_step looks: a month, or through the last one-time cost within a year."""
+    """How far next_best_step looks: a month, or through the next date, within a year, of every cost that comes
+    less often than monthly.
+    """
     today = date.today()
-    return max([today + MONTH] + [i.first for i in items.values() if scheduled(i) and i.every is None and i.first
-                                  and not i.from_pay and today < i.first <= today + relativedelta(years=1)])
+    rare = [i for i in items.values() if scheduled(i) and i.first and not i.from_pay and (
+        i.every is None or isinstance(i.every, relativedelta) and today + i.every > today + MONTH)]
+    ahead = [Item.dates(i, today + timedelta(days=1), today + relativedelta(years=1)) for i in rare]
+    return max([today + MONTH] + [min(dates) for dates in ahead if dates])
 
 
 def scheduled(item):

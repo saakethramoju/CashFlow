@@ -433,7 +433,7 @@ What different people enter, and what to expect.
 
 **Enter:** the trip, car, or down payment as a one-time spending item on its date.
 
-**Expect:** money held back for it when your pay before then won't cover it. Next best step looks up to a year ahead for these.
+**Expect:** money held back for it when your pay before then won't cover it. Next best step looks up to a year ahead for these. It does the same for bills that come every 3 months, 6 months, or year.
 
 ### Workplace retirement plan with a match
 
