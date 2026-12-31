@@ -4,6 +4,8 @@ import json
 import math
 from datetime import date, timedelta
 
+import cvxpy as cp
+import numpy as np
 from dateutil.relativedelta import relativedelta
 
 from . import Optimizers
@@ -109,10 +111,45 @@ def from_text(kind, value):
 
 class _Dates:
     """Just enough of an Item to list its dates."""
-    skip, _occurrence = None, Item._occurrence
+    skip, _occurrence = (), Item._occurrence
 
     def __init__(self, first, every):
         self.first, self.every = first, every
+
+
+class _Transfers(Item):
+    """Makes the transfers you planned happen on their dates. moves: [(date, from, to, amount)]"""
+
+    def __init__(self, name, plan, moves, main):
+        self.setup()
+
+    def dates(self, start, end):
+        return [day for day, *_ in self.moves if start <= day <= end]
+
+    def into(self, item):
+        """{date: what goes in (+) or comes out (-)}. The main account just gets what is left."""
+        found = {}
+        for day, start, end, amount in self.moves:
+            for one, change in ((start, -amount), (end, amount)):
+                if one is item and item is not self.main:
+                    found[day] = found.get(day, 0) + change
+        return found
+
+    def evaluate(self):
+        self.missed, n = [], len(self.plan.dates)
+        self.avoid(2000 * self.plan.short)  # bills come first, even if they would only be a day late
+        for item in dict.fromkeys(i for _, *pair, _ in self.moves for i in pair):
+            for day, net in self.into(item).items():
+                if day in self.plan.dates and net and not getattr(item, "in_full", False):
+                    t, missed = self.plan.dates.index(day), cp.Variable(nonneg=True)
+                    self.require((-item.flow[t] if net > 0 else item.flow[t]) + missed >= abs(net))
+                    self.avoid(5 * missed * np.array([float(k >= t) for k in range(n)]))
+                    self.missed.append((day, item, missed))
+        return np.zeros(n)
+
+    def problems(self):
+        return [f"The transfer you planned for {short(day)} doesn't fit. {item.name} is ${float(missed.value):,.2f} short."
+                for day, item, missed in self.missed if missed.value > 1]
 
 
 class _Reserve(Item):
@@ -154,8 +191,12 @@ def cushion_parts(db, items, plan=None):
     """What the cushion can hold: each bill due in the next months, and each account's minimum."""
     months, skip = db.setting("cushion", 1, plan), db.setting("cushion_skip", [], plan)
     end = date.today() + relativedelta(months=int(months), days=round(months % 1 * 30))  # can be a half, such as 1.5
-    parts = [dict(key=f"bill {i}", name=item.name, kind="bill", amount=float(item.needs(date.today() + timedelta(days=1), end)))
-             for i, item in items.items()]
+    parts = []
+    for i, item in items.items():
+        skip_dates, item.skip = item.skip, ()  # paying a bill early doesn't make a month cheaper
+        parts.append(dict(key=f"bill {i}", name=item.name, kind="bill",
+                          amount=float(item.needs(date.today() + timedelta(days=1), end))))
+        item.skip = skip_dates
     parts += [dict(key=f"minimum {i}", name=item.name, kind="minimum", amount=float(item.minimum))
               for i, item in items.items() if isinstance(item, SavingsAccount)]
     return [p | {"counts": p["key"] not in skip} for p in parts if p["amount"] > 0]
@@ -179,7 +220,7 @@ def build(db, plan=None):
     today, optimizer, made = date.today(), Optimizer("CashFlow"), {}
     rows = {item["id"]: item for item in db.items(plan) if not missing(item)}
     real = {item["id"]: item for item in db.items()} if plan is not None else {}
-    handled = db.handled(today)
+    handled = db.handled_from(today)
 
     def make(item_id):
         """The Item, or None if it can't be used. An item that ends up depending on itself can't."""
@@ -206,13 +247,13 @@ def build(db, plan=None):
         if values.get("statement") is not None:  # it is only for the first due date after you entered it
             entered = db.updated(item_id, "statement")
             due = values["first"] and min(Item.dates(_Dates(values["first"], cls.every), entered, entered + 2 * MONTH))
-            if due and (due < today or due == today and item_id in handled):
+            if due and (due < today or due in handled.get(item_id, ())):
                 values["statement"] = None
         if "contributed" in values and db.updated(item_id, "contributed").year < today.year:
             values["contributed"] = 0
 
         made[item_id] = cls(row["name"], optimizer, **values)
-        made[item_id].skip = today if item_id in handled else None
+        made[item_id].skip = handled.get(item_id, ())
         return made[item_id]
 
     for item_id in rows:
@@ -224,6 +265,9 @@ def build(db, plan=None):
         optimizer.line = db.setting("line", 0.06, plan)
         _Cushion("Cushion", optimizer, [i for i in items.values() if isinstance(i, SavingsAccount)],
                  cushion(db, items, plan))
+    if later := [t for t in transfers(db) if t["source"] in items and t["target"] in items and t["day"] >= today]:
+        _Transfers("Transfers", optimizer, [(t["day"], items[t["source"]], items[t["target"]], t["amount"]) for t in later],
+                   account)
     for plugin in active(db, "adjust"):
         plugin.adjust(items)
     return optimizer, items
@@ -243,6 +287,8 @@ def look_ahead(items):
     rare = [i for i in items.values() if scheduled(i) and i.first and not i.from_pay and (
         i.every is None or isinstance(i.every, relativedelta) and today + i.every > today + MONTH)]
     ahead = [Item.dates(i, today + timedelta(days=1), today + relativedelta(years=1)) for i in rare]
+    ahead += [_Transfers.dates(i, today + timedelta(days=1), today + relativedelta(years=1))
+              for item in items.values() for i in item.plan.items if isinstance(i, _Transfers)]
     return max([today + MONTH] + [min(dates) for dates in ahead if dates])
 
 
@@ -252,7 +298,7 @@ def scheduled(item):
 
 def due_on(item, day):
     """Whether it happens that day, even if you have already handled it."""
-    skip, item.skip = item.skip, None
+    skip, item.skip = item.skip, ()
     due = scheduled(item) and day in Item.dates(item, day, day)
     item.skip = skip
     return due
@@ -304,7 +350,8 @@ def solve(db, until, plan=None, keep=False, change=None):
                for i in items.values() if i.risky and i.worth is not None],
         from_pay=float(sum(i.flow[0] for i in items.values() if i.from_pay)),
         notes=[(i.name, text) for i in items.values() if i.from_pay and (text := i.summary())],
-        warnings=warnings(db, plan, items, main, until), schedule=schedule(items, main),
+        warnings=warnings(db, plan, items, main, until) + [w for i in optimizer.items if isinstance(i, _Transfers)
+                                                           for w in i.problems()], schedule=schedule(items, main),
         totals={i.name: float((sum(x.flow for x in items.values()) - i.flow if n == main else -i.flow).sum())
                 for n, i in items.items()},
         worth=holdings(items, optimizer.cash[-1]), days=days, net=[float(x) for x in own - owe],
@@ -392,7 +439,7 @@ def advise(items, main, days, steps=None):
         if abs(amount) < 1:
             amount = 0.0
         upcoming, cost = next_due(item), item.cost
-        due = due_on(item, today) and item.skip is None
+        due = due_on(item, today) and today not in item.skip
         rate = getattr(item, "rate", None)
         rate = rate[min(rate)] if isinstance(rate, dict) else rate
         rate = f"{rate:.2%}" if isinstance(rate, (int, float)) else ""
@@ -458,16 +505,17 @@ def schedule(items, main):
     for item_id, item in items.items():
         if item_id == main or isinstance(item, Tax):
             continue
-        if isinstance(item, SavingsAccount):  # moves between your own accounts would only bury the rest
-            continue
+        planned = {day: net for i in item.plan.items if isinstance(i, _Transfers) for day, net in i.into(item).items()}
         due = Item.dates(item, item.plan.dates[0], item.plan.dates[-1]) if scheduled(item) else []
         for day, flow in list(zip(item.plan.dates, item.flow))[1:]:
+            if isinstance(item, SavingsAccount) and day not in planned:
+                continue  # moves between your own accounts would only bury the rest
             if abs(flow) >= 1:
                 held = hasattr(item, "balance")
                 action = ("Contribute to" if item.from_pay and flow < 0 else "Receive" if item.from_pay else
                           "Pay" if item.debt or not held and flow < 0 else "Receive" if not held else
                           "Move into" if flow < 0 else "Take out of")
-                sure = not held or item.debt and day in due and (
+                sure = not held or abs(flow) <= abs(planned.get(day, 0)) + 1 or item.debt and day in due and (
                     getattr(item, "in_full", False) or -flow <= item.cost + 1)
                 rows.append(dict(date=day, action=action, item=item.name, amount=round(float(flow), 2),
                                  income=item.from_pay and flow > 0, sure=bool(sure)))
@@ -535,6 +583,48 @@ def record(db, result, actual):
     db.handle(db.handled(today) | {i for i, item in items.items() if due_on(item, today) and actual.get(i, 1)}, today)
 
 
+# ---- Transfers you make yourself ----
+
+def transfers(db):
+    """The ones you planned for later, soonest first. source and target are item ids."""
+    return sorted((t | {"day": date.fromisoformat(t["day"])} for t in db.setting("transfers", [])), key=lambda t: t["day"])
+
+
+def plan_transfers(db, planned):
+    db.save_setting("transfers", [t | {"day": t["day"].isoformat()} for t in planned])
+
+
+def transfer_changes(items, source, target, amount, covers=False):
+    """The settings that change when this much goes from one item to another. covers: it is a whole planned income."""
+    start, end = items[source], items[target]
+    changes = {}
+    if hasattr(start, "balance"):
+        if amount > start.balance + 0.005:
+            raise ValueError(f"{start.name} has ${start.balance:,.2f}. If that's out of date, correct it first.")
+        changes[source] = {"balance": start.balance - amount}
+    elif covers and getattr(start, "out_of", None) is not None:  # a planned sale or withdrawal
+        origin = next(i for i, item in items.items() if item is start.out_of)
+        changes[origin] = {"balance": max(0, start.out_of.balance - start.value)}
+    if hasattr(end, "balance"):
+        if end.debt and amount > end.balance + 0.005:
+            raise ValueError(f"You owe ${end.balance:,.2f} on {end.name}, which is less than that.")
+        before = changes.get(target, {}).get("balance", end.balance)
+        changes[target] = end.after(amount)
+        changes[target]["balance"] += before - end.balance
+    return {i: {f: round(float(v), 2) for f, v in new.items()} for i, new in changes.items()}
+
+
+def transfer(db, source, target, amount, done=None):
+    """Record money you already moved. done: (item_id, date), the income, bill, or payment this was."""
+    _, items = build(db)
+    db.update(transfer_changes(items, source, target, amount, covers=bool(done) and done[0] == source), "Transfer")
+    if done:
+        if items[done[0]].every is None:
+            db.close_item(done[0])
+        else:
+            db.handle_one(*done)
+
+
 def past_forecasts(db):
     """What earlier plans expected your net worth to be by your latest balances, next to what it was."""
     actual = {date.fromisoformat(d): x["You own"] - x["You owe"] for d, x in worth_history(db).items()}
@@ -554,7 +644,7 @@ def past_forecasts(db):
 # ---- Where numbers come from ----
 
 SOURCES = {"My money": "You typed it on My money", "Plan": "You typed it on Plan",
-           "What you did": "The steps you said you did", "Excel file": "Your Excel file",
+           "What you did": "The steps you said you did", "Transfer": "A transfer you recorded", "Excel file": "Your Excel file",
            "History": "You corrected it on History", "What-if": "A what-if you used for real", "Transactions": "A suggestion you accepted",
            "Bank data": "Your bank", "": "An earlier version of the app"}
 

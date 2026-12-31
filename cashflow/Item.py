@@ -39,7 +39,7 @@ class Item(ABC):
     every = None  # time between occurrences, e.g. 2 * WEEK (None = happens once)
     first = None  # any date it happens, past or future (None = today)
     worth = None  # set in evaluate() if it holds money (+) or debt (-)
-    skip = None   # a date that has already been handled
+    skip = ()     # dates that have already been handled
 
     # For the app
     label, group = None, "Other"  # what to call it, and where to list it
@@ -146,7 +146,7 @@ class Item(ABC):
         """When this item happens, from start to end."""
         first, found, n = self.first or start, [], 0
         while (day := self._occurrence(first, n)) <= end:
-            if day >= start and day != self.skip:
+            if day >= start and day not in self.skip:
                 found.append(day)
             if self.every is None:
                 break

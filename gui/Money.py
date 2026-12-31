@@ -10,7 +10,7 @@ from cashflow.Item import Brackets, Every, Item, Money, Rate, Secret
 from cashflow.Plugin import active
 from cashflow.TaxTables import TAX_TABLES, read_brackets
 
-from . import BankData
+from . import BankData, Transfers
 from .common import (count, current_plan, database, money, open_page, parts, saving, text, what_if_banner)
 
 GROUPS = {"Accounts": "Where your cash is.", "Income and taxes": "What you're paid, and what is taken out.",
@@ -76,6 +76,8 @@ def items_part(db, plan):
                    f"{'is' if len(gaps) == 1 else 'are'} left out of your plan until then: "
                    f"{text(', '.join(i['name'] for i in gaps))}. Press Edit on each one.")
     if plan is None:
+        Transfers.button(db)
+        Transfers.planned(db)
         suggestions(db)
     kinds = Planner.kinds()
     groups = sorted({c.group for c in kinds.values()},

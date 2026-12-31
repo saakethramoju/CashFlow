@@ -284,6 +284,10 @@ Your payments are worked out by a different part of the app, called an optimizer
 - **Try these without saving** puts the new numbers in a what-if, so your saved balances stay the same.
 - **Mark all as checked today** says that everything is still right.
 
+**Record a transfer** is the easy way to say that money went from one item to another: a paycheck that arrived, a bill you paid, an extra loan payment, or a move between accounts. It's here and on My money.
+- **Now, or it already happened** updates both balances. If it was a planned paycheck, bill, or loan payment, keep the box ticked so it isn't counted again.
+- **Later** makes your plan set the money aside and move it on that date. When the day comes, press **It happened** to update your balances. For a bill or income in the future, use its own item instead.
+
 **What has already happened today?** shows up only when something is due today. Tick what your balances already include, so it isn't counted twice.
 
 **Make your plan.**

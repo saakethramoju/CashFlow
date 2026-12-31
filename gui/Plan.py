@@ -9,6 +9,7 @@ from cashflow import Accounts, Optimizers, Planner
 from cashflow.Item import Money, Rate
 from cashflow.Plugin import active
 
+from . import Transfers
 from .common import (CENTS, changed, count, current_plan, database, go_to, money, open_page, plan_through, saving, text,
                      what_if_banner)
 
@@ -25,6 +26,7 @@ def page():
     step = iter(range(1, 9))
     if plan is None:
         balances(db, items, next(step))
+        Transfers.planned(db)
         due_today(db, items, step)
     make(db, plan, next(step))
     if result := st.session_state.get("results", {}).get(plan):
@@ -81,6 +83,7 @@ def balances(db, items, number):
                  "themselves, so correct any that are different at your bank now.")
         st.write("All checked today." if not age else
                  f"Some were last checked {count(age, 'day')} ago. Compare them with your accounts.")
+        Transfers.button(db)
         with st.expander("Show balances", expanded=age > 0):
             st.caption("Type over anything that changed. Nothing is saved until you press a button below.")
             came = {n["id"]: n["source"] for n in Planner.sources(db) if n["field"] == "balance"}

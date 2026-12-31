@@ -288,6 +288,16 @@ class Database:
         return {r["item_id"] for r in
                 self.query("SELECT item_id FROM handled WHERE date = ?", day.isoformat())}
 
+    def handled_from(self, day):
+        """{item_id: dates that are already done}, from this day on."""
+        found = {}
+        for row in self.query("SELECT * FROM handled WHERE date >= ?", day.isoformat()):
+            found.setdefault(row["item_id"], set()).add(date.fromisoformat(row["date"]))
+        return found
+
+    def handle_one(self, item_id, day):
+        self.write(("INSERT OR IGNORE INTO handled VALUES (?, ?)", item_id, day.isoformat()))
+
     def handle(self, item_ids, day):
         self.write(("DELETE FROM handled WHERE date = ?", day.isoformat()),
                    *[("INSERT INTO handled VALUES (?, ?)", i, day.isoformat()) for i in item_ids])
