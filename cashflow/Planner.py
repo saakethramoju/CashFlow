@@ -145,10 +145,20 @@ class _Cushion(Item):
         return 0 * self.due
 
 
-def cushion(items, months):
-    """The bills due in the next months, which can be a half such as 1.5."""
-    end = date.today() + relativedelta(months=int(months), days=round(months % 1 * 30))
-    return bills(items, (end - date.today()).days) if months else 0.0
+def cushion(db, items, plan=None):
+    """The cash to keep: everything ticked on the Plan page, plus any extra."""
+    return sum(p["amount"] for p in cushion_parts(db, items, plan) if p["counts"]) + db.setting("cushion_extra", 0, plan)
+
+
+def cushion_parts(db, items, plan=None):
+    """What the cushion can hold: each bill due in the next months, and each account's minimum."""
+    months, skip = db.setting("cushion", 1, plan), db.setting("cushion_skip", [], plan)
+    end = date.today() + relativedelta(months=int(months), days=round(months % 1 * 30))  # can be a half, such as 1.5
+    parts = [dict(key=f"bill {i}", name=item.name, kind="bill", amount=float(item.needs(date.today() + timedelta(days=1), end)))
+             for i, item in items.items()]
+    parts += [dict(key=f"minimum {i}", name=item.name, kind="minimum", amount=float(item.minimum))
+              for i, item in items.items() if isinstance(item, SavingsAccount)]
+    return [p | {"counts": p["key"] not in skip} for p in parts if p["amount"] > 0]
 
 
 def bills(items, days):
@@ -213,7 +223,7 @@ def build(db, plan=None):
     if way(db, plan) == "next_best_step":
         optimizer.line = db.setting("line", 0.06, plan)
         _Cushion("Cushion", optimizer, [i for i in items.values() if isinstance(i, SavingsAccount)],
-                 cushion(items, db.setting("cushion", 1, plan)))
+                 cushion(db, items, plan))
     for plugin in active(db, "adjust"):
         plugin.adjust(items)
     return optimizer, items
@@ -484,7 +494,7 @@ def warnings(db, plan, items, main, until):
     days, since = db.setting("reserve_days", 14), db.updated(main, "balance")
     kept = sum(getattr(i, "minimum", 0) or 0 for i in items.values())
     if way(db, plan) == "next_best_step":
-        kept = max(kept, cushion(items, db.setting("cushion", 1, plan)))
+        kept = max(kept, cushion(db, items, plan))
     if kept < bills(items, 30):
         found.append(f"The cash you plan to keep is ${kept:,.2f}, less than a month of bills. "
                      "Extra payments can't easily be undone if something comes up.")

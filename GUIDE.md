@@ -32,7 +32,7 @@ Any day works. The most useful times are payday, a few days before a big bill, a
 This is the normal way to plan. It works down a list, and extra money goes to the first step that isn't finished:
 
 1. **Bills and regular payments.**
-2. **Cash cushion.** Cash for surprises, across all your accounts. You choose how many months of bills.
+2. **Cash cushion.** Cash to always keep, across all your accounts. It starts as a month of bills plus your account minimums, and you choose exactly what counts.
 3. **Employer match.** If your workplace plan has one, this comes next because it's extra pay.
 4. **Loans at or above your rate.** The highest rate goes first. You choose the rate, and 6% is a common rule of thumb.
 5. **Retirement savings,** up to the yearly limit.
@@ -41,7 +41,7 @@ This is the normal way to plan. It works down a list, and extra money goes to th
 You don't need a savings target or an end date. Make a plan each payday, and it picks up from wherever you are. The list under **Do this today** shows which step you're on.
 
 **The two numbers you choose:**
-- **Cash cushion, in months of bills.** One month is a start. Three to six months is a common goal once high-rate debt is gone.
+- **Cash cushion, in months of bills.** One month is a start. Three to six months is a common goal once high-rate debt is gone. Open **What's in your cushion** to tick what counts or add an extra amount.
 - **Pay extra on loans at this rate or more.** Lower it to be debt-free sooner. Raise it to start saving sooner. To see how much it matters, make a what-if with a different rate, then press **Compare**.
 
 An IRA or investment counts as retirement savings when it has a **yearly limit**. If it has none, it gets money only after every step is done, or to reach its **Build it up to at least** amount, which comes right after the cushion.
@@ -58,7 +58,7 @@ The other way to plan. It ignores the list and finds the moves that leave you wi
 
 ### An example
 
-Sam has $8,000 in checking and gets paid $2,000 in 10 days. Sam keeps one month of bills as a cushion, and uses 6%.
+Sam has $8,000 in checking and gets paid $2,000 in 10 days. Sam keeps one month of bills plus the account minimums as a cushion, and uses 6%.
 
 | What Sam entered | Details |
 |---|---|
@@ -76,11 +76,11 @@ The plan says:
 | Do this today | Why |
 |---|---|
 | Keep in Checking: $2,100 | $1,600 of bills in the next 14 days (rent and the Visa) + $500 minimum |
-| Move into Savings: $443 | The rest of Sam's cash, where it earns 4% |
+| Move into Savings: $943 | The rest of Sam's cash, where it earns 4% |
 | Pay Store card: $900 | 24% is the highest rate |
-| Pay Car loan: $4,557 | 7% is also at or above 6% |
+| Pay Car loan: $4,057 | 7% is also at or above 6% |
 
-That adds up to the $8,000 Sam has. After rent and the Visa, Sam still has a full month of bills in cash. The student loan gets only its regular $60, because 4% is below 6%. Once the car loan is gone, extra money goes to the IRA.
+That adds up to the $8,000 Sam has. After rent and the Visa, Sam still has a full month of bills plus the $500 minimum in cash. The student loan gets only its regular $60, because 4% is below 6%. Once the car loan is gone, extra money goes to the IRA.
 
 ### What each step means at your bank
 
@@ -289,6 +289,7 @@ Your payments are worked out by a different part of the app, called an optimizer
 **Make your plan.**
 - **How should it decide?** is explained under **How it decides** in this guide.
 - **Cash cushion** and **Pay extra on loans at this rate or more** are the two choices for Next best step.
+- **What's in your cushion** lists each bill due in that time and each account's minimum. The cushion is the total of everything ticked, plus **Extra to keep**. Unticking something only makes the cushion smaller. Bills still get paid, and minimums are still kept.
 - **How far ahead** appears for Highest net worth by a date. It is usually 1 month. Choose longer if you're saving for something, because a plan can't see past its last day.
 - **More options** holds the next two in Next best step. Most people set them once.
 - **Main account** is where your pay arrives and your bills are paid from. It starts as the first account you added. Choose any other one.
@@ -454,6 +455,9 @@ What different people enter, and what to expect.
 **Expect:** one plan for the household. If you keep money separate, each person can use their own data folder.
 
 ## FAQ
+
+**How do I keep a rainy day fund?**
+If it has its own account, set that account's **minimum** to the size of the fund. If it doesn't, enter the amount as **Extra to keep** under **What's in your cushion**. Use one or the other, not both. Either way it is on top of your bills. In an emergency, add the cost as a one-time bill and make a new plan. It can use the fund, then builds it back up.
 
 **Why does it never tell me to save?**
 With **Next best step**, retirement savings come after your cushion and your high-rate loans. Look at the list under **Do this today** to see how far away that is. To save sooner, raise the rate for extra loan payments, or set **Build it up to at least** on the IRA. Also check that the IRA has a yearly limit.

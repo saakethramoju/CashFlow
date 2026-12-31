@@ -221,19 +221,21 @@ def rules(db, plan, way):
         old = db.setting("cushion", 1, plan), db.setting("line", 0.06, plan)
         left, right = st.columns(2)
         months = left.number_input("Cash cushion, in months of bills", 0.0, 24.0, float(old[0]), 0.5, format="%.1f",
-                                   help="Cash to always keep for surprises, across all your accounts. It fills before any "
-                                        "extra loan payment. Your accounts' own minimums still apply.")
+                                   help="Cash to always keep, across all your accounts. It fills before any extra loan "
+                                        "payment. Choose what counts under What's in your cushion.")
         line = right.number_input("Pay extra on loans at this rate or more, %", 0.0, 100.0, round(old[1] * 100, 4), 0.5,
                                   format="%.2f",
                                   help="These get extra money before retirement savings. Loans below it get only their "
                                        "regular payment until your savings are full. 6% is a common rule of thumb. Lower "
                                        "it to be debt-free sooner, or raise it to save sooner.")
-        left.caption(f"That is {text(money(Planner.cushion(Planner.build(db, plan)[1], months), 0))} right now.")
         if (months, round(line / 100, 6)) != old:
             db.save_setting("cushion", months, plan)
             db.save_setting("line", round(line / 100, 6), plan)
             changed()
             st.rerun()
+        items = Planner.build(db, plan)[1]
+        left.caption(f"Your cushion is **{text(money(Planner.cushion(db, items, plan), 0))}** right now.")
+        in_cushion(db, plan, items)
     accounts = {i["id"]: i["name"] for i in db.items() if i["type"] == "SavingsAccount"}
     old_main, old_days = Planner.main_account(db), db.setting("reserve_days", 14)
     shared = "Change this in your real plan. What-ifs follow it." if plan is not None else None
@@ -251,6 +253,33 @@ def rules(db, plan, way):
     if (main, days) != (old_main, old_days):
         db.save_setting("main", main)
         db.save_setting("reserve_days", days)
+        changed()
+        st.rerun()
+
+
+def in_cushion(db, plan, items):
+    """Tick exactly what the cushion adds up."""
+    parts, extra = Planner.cushion_parts(db, items, plan), float(db.setting("cushion_extra", 0, plan))
+    with st.expander("What's in your cushion"):
+        st.caption("Your cushion is the total of everything ticked, plus any extra. Unticking something only makes the "
+                   "cushion smaller. Bills still get paid, and minimums are still kept.")
+        ticked, columns = set(), st.columns(2)
+        for column, kind, title in zip(columns, ("bill", "minimum"), ("Bills due in that time", "Account minimums")):
+            column.markdown(f"**{title}**")
+            group = [p for p in parts if p["kind"] == kind]
+            for p in group:
+                if column.checkbox(f"{text(p['name'])}: {text(money(p['amount'], 0))}", p["counts"],
+                                   key=f"cushion {plan} {p['key']}"):
+                    ticked.add(p["key"])
+            if not group:
+                column.caption("None")
+        more = columns[1].number_input("Extra to keep, $", 0.0, None, extra, 100.0, format="%.2f", key=f"cushion {plan} extra",
+                                       help="For anything else, such as a rainy day fund. It can sit in any of your "
+                                            "accounts. To keep it in one account, set that account's minimum instead.")
+    if ticked != {p["key"] for p in parts if p["counts"]} or more != extra:
+        hidden = set(db.setting("cushion_skip", [], plan)) - {p["key"] for p in parts}  # not due in this time
+        db.save_setting("cushion_skip", sorted(hidden | {p["key"] for p in parts} - ticked), plan)
+        db.save_setting("cushion_extra", more, plan)
         changed()
         st.rerun()
 

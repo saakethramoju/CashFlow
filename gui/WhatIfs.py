@@ -4,6 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from cashflow import Planner
+from cashflow.Database import PLAN_SETTINGS
 
 from .common import (CENTS, chart_colors, database, go_to, money, open_page, plan_name, plan_through,
                      saving, text)
@@ -54,7 +55,7 @@ def page():
 def manage(db, plan):
     name, *buttons = st.columns([4, 2, 3, 2], vertical_alignment="center")
     different = [i["name"] for i in db.items(plan["id"], closed=True) if i["status"]]
-    if any(db.setting(key, plan=plan["id"]) != db.setting(key) for key in ("way", "cushion", "line")):
+    if any(db.setting(key, plan=plan["id"]) != db.setting(key) for key in PLAN_SETTINGS if key != "horizon"):
         different.append("how it plans")
     name.markdown(f"**{text(plan['name'])}**  \n:gray[" + (
         f"Changes {text(', '.join(different[:4]))}{' and more' * (len(different) > 4)}" if different else

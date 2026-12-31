@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS rates (name TEXT, date TEXT, value REAL, UNIQUE (name
 """
 
 
-PLAN_SETTINGS = "horizon", "way", "cushion", "line"  # what each what-if can have its own version of
+PLAN_SETTINGS = "horizon", "way", "cushion", "cushion_skip", "cushion_extra", "line"  # what each what-if can have its own version of
 
 
 def now():
