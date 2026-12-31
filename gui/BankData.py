@@ -7,7 +7,7 @@ import streamlit as st
 from cashflow import Accounts, Planner
 from cashflow.Plugin import active, available, save_state, state
 
-from .common import CENTS, count, money, saving, text
+from .common import CENTS, count, money, open_page, saving, text
 
 NOTHING = "Not matched"
 
@@ -259,7 +259,5 @@ def recent(db):
     rows = Accounts.transactions(db)
     if not rows:
         return
-    with st.expander(f"See all {count(len(rows), 'transaction')}"):
-        frame = pd.DataFrame(rows[::-1])[["date", "account", "name", "category", "amount"]]
-        st.dataframe(frame.rename(columns={"name": "description"}).rename(columns=str.capitalize),
-                     hide_index=True, width="stretch", column_config={"Amount": CENTS})
+    if st.button(f"See all {count(len(rows), 'transaction')} on History", icon=":material/history:"):
+        open_page("history", "Transactions")

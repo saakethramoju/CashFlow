@@ -161,16 +161,20 @@ def load(db, file):
     return added, len(found) - added
 
 
-def write_history(history, runs):
-    """Everything saved over time, and every past plan, as bytes."""
+def write_history(history, runs, transactions=()):
+    """Everything saved over time, every past plan, and every bank transaction, as bytes."""
     book = Workbook()
-    for sheet, title, rows in ((book.active, "Numbers", history), (book.create_sheet(), "Past plans", runs)):
+    for sheet, title, rows in ((book.active, "Numbers", history), (book.create_sheet(), "Past plans", runs),
+                               (book.create_sheet(), "Transactions", transactions)):
         sheet.title = title
         if rows:
-            columns = [c for c in rows[0] if c not in ("entry", "id")]
+            columns = [c for c in rows[0] if c not in ("entry", "id", "account_id", "key", "debt")]
             sheet.append(columns)
         for row in rows:
             sheet.append([row[c] for c in columns])
+            for cell in sheet[sheet.max_row]:
+                if cell.data_type == "f":  # a name that starts with =
+                    cell.data_type = "s"
         for cell in sheet[1]:
             cell.font = Font(bold=True)
             sheet.column_dimensions[cell.column_letter].width = 24

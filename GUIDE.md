@@ -388,6 +388,7 @@ A record of your real plan.
 - **Over time** charts your net worth, or any one item.
 - **Every saved number** lists each number, when you saved it, and on which page. Fix or delete any wrong one.
 - **Past plans** shows what each plan said and what you did.
+- **Transactions** lists everything from the bank files or connections you brought in. Pick an account, month, or category to see its total.
 
 ### Plugins
 

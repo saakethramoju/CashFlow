@@ -30,7 +30,7 @@ def contents(db):
             ("Plans", count(n("runs"), "plan"), "You press Make my plan. The latest one each day is kept", "History"),
             ("What-ifs", count(n("plans"), "what-if"), "You create or change one", "What-ifs"),
             ("Bank transactions", count(n("transactions"), "transaction"), "You load a bank file or connect a bank",
-             "My money, under Bank data"),
+             "History, under Transactions"),
             ("Rates and markets", count(n("rates"), "value"), "A plugin updates by itself, about once a day",
              "Forecast, once the Predictions plugin is on")]
     lines = ["| What | How much | When it's saved | Where to see or fix it |", "|---|---|---|---|"]

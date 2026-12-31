@@ -5,22 +5,23 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from cashflow import Planner, Workbook
+from cashflow import Accounts, Planner, Workbook
 from cashflow.Item import Rate
 
 from .common import CENTS, chart_colors, count, database, money, open_page, parts, saving
 
 PARTS = {"Over time": "How your net worth and each item have changed.",
          "Every saved number": "Every number you've saved, newest first. Fix or delete anything that's wrong.",
-         "Past plans": "What each plan told you to do, and what you said you did."}
+         "Past plans": "What each plan told you to do, and what you said you did.",
+         "Transactions": "Every purchase, payment, and deposit from the bank files or connections you brought in."}
 
 
 def page():
     db = database()
     st.title("History")
     st.write("A record of your real plan. What-ifs are never saved here.")
-    history = Planner.history(db)
-    if not history:
+    history, bank = Planner.history(db), Accounts.transactions(db)
+    if not history and not bank:
         st.info("Your history starts when you save your first item.")
         if st.button("Add your items", type="primary"):
             open_page("money", "Items")
@@ -31,11 +32,38 @@ def page():
         over_time(db, history)
     elif chosen == "Every saved number":
         entries(db, history)
-    else:
+    elif chosen == "Past plans":
         plans(db, advice)
+    else:
+        transactions(bank)
     st.divider()
-    st.download_button("Download all of this as an Excel file", Workbook.write_history(history, advice),
+    st.download_button("Download all of this as an Excel file", Workbook.write_history(history, advice, bank),
                        "CashFlow history.xlsx", icon=":material/download:")
+
+
+def transactions(rows):
+    if not rows:
+        st.info("Nothing here yet. Load a bank file or connect a bank first.")
+        if st.button("Open Bank data"):
+            open_page("money", "Bank data")
+        return
+    left, middle, right = st.columns(3)
+    account = left.selectbox("Account", [None, *sorted({r["account"] for r in rows})], format_func=lambda x: x or "All accounts")
+    month = middle.selectbox("Month", [None, *sorted({r["date"].replace(day=1) for r in rows}, reverse=True)],
+                             format_func=lambda x: f"{x:%B %Y}" if x else "All months")
+    category = right.selectbox("Category", [None, *sorted({r["category"] or "No category" for r in rows})],
+                               format_func=lambda x: x or "All categories")
+    rows = [r for r in rows[::-1] if account in (None, r["account"]) and month in (None, r["date"].replace(day=1))
+            and category in (None, r["category"] or "No category")]
+    out, into = (sum(r["amount"] for r in rows if r["amount"] * sign > 0) for sign in (-1, 1))
+    st.markdown(f"**{count(len(rows), 'transaction')}**: {money(-out)} out, {money(into)} in")
+    if rows:
+        st.dataframe(pd.DataFrame({"Date": [r["date"] for r in rows], "Account": [r["account"] for r in rows],
+                                   "Description": [r["name"] for r in rows],
+                                   "Category": [r["category"] or "" for r in rows], "Amount": [r["amount"] for r in rows]}),
+                     hide_index=True, width="stretch", column_config={"Amount": CENTS})
+    st.caption("Spending is below zero. On a card, amounts above zero are your payments and refunds. Press a column's name "
+               "to sort. To remove an account's transactions, press its trash button on My money, under Bank data.")
 
 
 def line(frame, title, form, colors, points=True):
