@@ -37,3 +37,9 @@ Future_Plan.py
 *.pdf
 *.json
 *.xlsx
+
+# Bank files
+*.csv
+*.ofx
+*.qfx
+*.qbo
