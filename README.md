@@ -7,7 +7,7 @@ an optimizer works out what to pay, move, and keep. The structure is inspired by
 ## Run it
 
 ```
-pip install -r requirements.txt
+pip3 install -r requirements.txt
 streamlit run app.py
 ```
 
