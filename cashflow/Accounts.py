@@ -73,6 +73,33 @@ def without_transfers(rows):
     return [row for n, row in enumerate(rows) if n not in moved]
 
 
+def spent(db):
+    """Purchases, bills, and refunds, without moves between your accounts or payments to a card or loan."""
+    return [r for r in without_transfers(transactions(db)) if (r["amount"] < 0 or r["debt"]) and not pays_debt(r)]
+
+
+def pays_debt(row):
+    """Whether this is you paying a card or loan, seen from that account."""
+    words = f"{row['name']} {row['category'] or ''}"
+    return row["debt"] and row["amount"] > 0 and bool(re.search(r"(?i)\b(payments?|autopay|ach deposit|thank you)\b", words))
+
+
+def full_months(rows):
+    """The first day of each month that every account in these transactions covers, give or take 5 days."""
+    if not rows:
+        return []
+    starts, ends = {}, {}
+    for row in rows:
+        starts[row["account_id"]] = min(row["date"], starts.get(row["account_id"], row["date"]))
+        ends[row["account_id"]] = max(row["date"], ends.get(row["account_id"], row["date"]))
+    start, end = max(starts.values()), min(ends.values()) + timedelta(days=5)
+    month, found = (start if start.day <= 6 else start.replace(day=1) + timedelta(days=32)).replace(day=1), []
+    while (after := (month + timedelta(days=32)).replace(day=1)) <= end + timedelta(days=1):
+        found.append(month)
+        month = after
+    return found
+
+
 def clean(name):
     """A payee's name without the numbers and codes that change each time."""
     parts = re.sub(r"[^a-z&' ]", " ", name.lower()).split()

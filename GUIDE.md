@@ -178,7 +178,7 @@ They come in three kinds:
 
 **Example:** you download last month's activity from your checking account and load it. CashFlow says the balance is now $2,410 and asks if you want to use it. You press yes, and your plan uses $2,410.
 
-**What the transactions are for:** the plan never uses them directly. They only help the two plugins that suggest bills and spending.
+**What the transactions are for:** the plan never uses them directly. They help the two plugins that suggest bills and spending, and they show **where your money goes** each month. For that, choose a CSV file, because it's the only kind that can hold categories.
 
 ### Bank connections (Plaid)
 
@@ -363,6 +363,8 @@ The built-in tables come from the IRS, Social Security, and California for 2027.
 1. **Load a file** you downloaded from your bank, or connect the bank.
 2. **Match** each account to one of your items, once. Press **+** if it isn't an item yet.
 3. **Accept** the new numbers. Your plan uses them only after you do.
+
+**Where your money goes** shows up there once transactions are loaded. It lists your spending by category for up to 6 months, using the categories your bank gives. To plan for it, enter the total on your card as **New charges each month**, or add an item under Bills and spending. Don't do both.
 
 ### What-ifs
 

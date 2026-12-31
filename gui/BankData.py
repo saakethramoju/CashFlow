@@ -45,6 +45,7 @@ def show(db, edit):
     for plugin in active(db, "connect"):
         connections(db, plugin)
     accounts(db, edit)
+    spending(db)
     recent(db)
 
 
@@ -114,7 +115,8 @@ def connections(db, plugin):
 
 def files(db, plugin):
     st.subheader("Load a bank file")
-    st.caption("On your bank's website, look for \"Download activity\" and choose CSV, OFX, or QFX.")
+    st.caption("On your bank's website, look for \"Download activity\" and choose CSV, OFX, or QFX. "
+               "Pick CSV to see your spending by category, if your bank gives categories.")
     file = st.file_uploader("File from your bank or card", type=["csv", "ofx", "qfx", "qbo"],
                             key=f"bank{st.session_state.get('bank-files', 0)}")
     if not file:
@@ -128,7 +130,7 @@ def files(db, plugin):
                         + ("" if s["balance"] is None else f", {money(s['balance'])}"
                            f"{' owed' if s['debt'] else ''} on {Planner.short(date.fromisoformat(s['time']))}"))
         preview = pd.DataFrame([row[1:] for s in statements for row in s["rows"][:5]],
-                               columns=["Date", "Amount", "Description"])
+                               columns=["Date", "Amount", "Description", "Category"])
         st.dataframe(preview, hide_index=True, width="stretch", column_config={"Amount": CENTS})
         st.caption("Money in is above zero, and spending is below zero. If that's backward here, fix it above.")
         if st.button("Load this file", type="primary"):
@@ -160,7 +162,7 @@ def columns(db, plugin, file):
     with st.expander("Columns", expanded=not guess):
         boxes = st.columns(3)
         names = {"date": "Date", "name": "Description", "amount": "Amount", "out": "Money out",
-                 "in": "Money in", "balance": "Balance"}
+                 "in": "Money in", "balance": "Balance", "category": "Category"}
         chosen = {what: boxes[n % 3].selectbox(label, range(len(header)), index=guess.get(what),
                                                format_func=header.__getitem__, placeholder="None",
                                                key=f"{what}-{file.file_id}")
@@ -224,11 +226,37 @@ def accounts(db, edit):
                     st.rerun()
 
 
+def spending(db):
+    """What you spend each month, by category."""
+    rows = Accounts.spent(db)
+    if not rows:
+        return
+    st.subheader("Where your money goes")
+    names = sorted({r["account"] for r in rows})
+    if len(names) > 1:
+        picked = st.selectbox("Account", ["All accounts", *names], width=300)
+        rows = [r for r in rows if picked in ("All accounts", r["account"])]
+    full = Accounts.full_months(rows)[-6:]
+    months = full or sorted({r["date"].replace(day=1) for r in rows})[-6:]
+    table = pd.DataFrame([dict(Category=r["category"] or "No category", month=r["date"].replace(day=1), spent=-r["amount"])
+                          for r in rows]).pivot_table("spent", "Category", "month", "sum", fill_value=0.0)
+    table = table.reindex(columns=months, fill_value=0.0)
+    table.insert(0, "Average a month", table.mean(axis=1))
+    table = table[(table.abs() >= 0.005).any(axis=1)].sort_values("Average a month", ascending=False)
+    table.columns = ["Average a month"] + [f"{m:%b %Y}" for m in months]
+    st.markdown(f"You spend about **{money(table['Average a month'].sum(), 0)} a month**, from {count(len(months), 'month')}"
+                f"{'' if full else ' that may not be complete'}.")
+    st.dataframe(table.reset_index(), hide_index=True, width="stretch",
+                 column_config={name: CENTS for name in table.columns})
+    st.caption("Refunds are subtracted. Card payments and moves between your own accounts are left out. This is only for "
+               "you to see. Your plan uses what you enter under Items.")
+
+
 def recent(db):
     rows = Accounts.transactions(db)
     if not rows:
         return
     with st.expander(f"See all {count(len(rows), 'transaction')}"):
-        frame = pd.DataFrame(rows[::-1])[["date", "account", "name", "amount"]]
+        frame = pd.DataFrame(rows[::-1])[["date", "account", "name", "category", "amount"]]
         st.dataframe(frame.rename(columns={"name": "description"}).rename(columns=str.capitalize),
                      hide_index=True, width="stretch", column_config={"Amount": CENTS})

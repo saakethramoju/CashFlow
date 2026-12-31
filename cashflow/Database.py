@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS accounts (
     id INTEGER PRIMARY KEY, source TEXT, key TEXT, name TEXT, facts TEXT, time TEXT,
     item_id INTEGER, used INTEGER DEFAULT 0, UNIQUE (source, key));
 CREATE TABLE IF NOT EXISTS transactions (
-    account_id INTEGER, key TEXT, date TEXT, amount REAL, name TEXT, UNIQUE (account_id, key));
+    account_id INTEGER, key TEXT, date TEXT, amount REAL, name TEXT, category TEXT,
+    UNIQUE (account_id, key));
 CREATE TABLE IF NOT EXISTS rates (name TEXT, date TEXT, value REAL, UNIQUE (name, date));
 """
 
@@ -60,6 +61,9 @@ class Database:
         history = [c["name"] for c in self.query("PRAGMA table_info(history)")]
         if history and "source" not in history:
             self.write(("ALTER TABLE history ADD COLUMN source TEXT",))
+        rows = [c["name"] for c in self.query("PRAGMA table_info(transactions)")]
+        if rows and "category" not in rows:
+            self.write(("ALTER TABLE transactions ADD COLUMN category TEXT",))
         columns = [c["name"] for c in self.query("PRAGMA table_info(items)")]
         if columns and "plan_id" not in columns:
             with closing(sqlite3.connect(self.path)) as connection:
@@ -338,10 +342,10 @@ class Database:
                    ("DELETE FROM transactions WHERE account_id = ?", account_id))
 
     def save_transactions(self, account_id, rows):
-        """rows: [(key, date, amount, name)], + for money into the account. Returns how many are new."""
+        """rows: [(key, date, amount, name, category)], + for money into the account. Returns how many are new."""
         count = "SELECT COUNT(*) AS n FROM transactions"
         before = self.query(count)[0]["n"]
-        self.write(*[("INSERT OR REPLACE INTO transactions VALUES (?, ?, ?, ?, ?)", account_id, *row)
+        self.write(*[("INSERT OR REPLACE INTO transactions VALUES (?, ?, ?, ?, ?, ?)", account_id, *(*row, None)[:5])
                      for row in rows])
         return self.query(count)[0]["n"] - before
 

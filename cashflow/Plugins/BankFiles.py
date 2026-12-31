@@ -16,6 +16,7 @@ COLUMNS = {
     "out": ("debit", "withdrawal", "money out", "paid out"),
     "in": ("credit", "deposit", "money in", "paid in"),
     "balance": ("balance",),
+    "category": ("category",),
 }
 
 
@@ -38,7 +39,7 @@ class BankFiles(Plugin):
         return f"{row['n']:,} transactions loaded, through {row['last']}." if row["n"] else "Ready for your first file."
 
     # Both kinds of file become statements:
-    # dict(key, name, debt, balance, time, rows=[(key, date, amount, name)]), + is money into the account
+    # dict(key, name, debt, balance, time, rows=[(key, date, amount, name, category)]), + is money into the account
 
     def read(self, filename, data):
         """The accounts in an OFX, QFX, or QBO file, or None for a CSV, which needs its columns chosen."""
@@ -69,7 +70,7 @@ class BankFiles(Plugin):
                 day, amount = tag(entry, "DTPOSTED"), tag(entry, "TRNAMT")
                 name = tag(entry, "NAME") or tag(entry, "MEMO") or tag(entry, "TRNTYPE") or "Unnamed"
                 if day and amount:
-                    rows.append((tag(entry, "FITID"), iso(day), number_from(amount), name))
+                    rows.append((tag(entry, "FITID"), iso(day), number_from(amount), name, None))
             ledger = re.search(r"(?is)<LEDGERBAL>.*", block)
             balance = ledger and tag(ledger[0], "BALAMT")
             when = ledger and tag(ledger[0], "DTASOF") or tag(block, "DTEND")
@@ -123,7 +124,8 @@ class BankFiles(Plugin):
                 continue  # totals and notes
             if not amount:
                 continue
-            found.append((None, day, amount * (-1 if flip else 1), cell(row, "name") or "Unnamed"))
+            found.append((None, day, amount * (-1 if flip else 1), cell(row, "name") or "Unnamed",
+                          cell(row, "category") or None))
             if cell(row, "balance"):
                 balances.append((day, number_from(cell(row, "balance"))))
         if not found:
@@ -213,10 +215,10 @@ def guess_columns(header):
 def unique(rows):
     """Give every row a key that stays the same when its day is loaded again."""
     seen, found = Counter(), []
-    for key, day, amount, name in rows:
+    for key, day, amount, name, category in rows:
         if not key:
             seen[day, amount, name] += 1
             text = f"{day}|{amount:.2f}|{name}|{seen[day, amount, name]}"
             key = hashlib.sha256(text.encode()).hexdigest()[:20]
-        found.append((key, day, amount, name))
+        found.append((key, day, amount, name, category))
     return found

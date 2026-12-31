@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 from statistics import median
 
-from cashflow.Accounts import close, costs, repeating, transactions, without_transfers
+from cashflow.Accounts import close, costs, full_months, pays_debt, repeating, transactions, without_transfers
 from cashflow.Plugin import Plugin
 
 NAME = "Everyday spending"
@@ -25,23 +25,13 @@ class SpendingEstimate(Plugin):
         rows = transactions(self.db)
         if not rows:
             return {}
-        starts, ends = {}, {}
-        for row in rows:
-            starts.setdefault(row["account_id"], row["date"])
-            ends[row["account_id"]] = row["date"]
+        spent = {month: 0.0 for month in full_months(rows)}
         rows = without_transfers(rows)
         regular = {(row["account_id"], row["key"]) for r in repeating(rows) for row in r["rows"]}
         known = [x for amounts in costs(self.db).values() for x in amounts]
-
-        start, end = max(starts.values()), min(ends.values())
-        month = start if start.day <= 3 else (start.replace(day=1) + timedelta(days=32))
-        month, spent = month.replace(day=1), {}
-        while month < min(end, date.today()).replace(day=1):
-            spent[month] = 0.0
-            month = (month + timedelta(days=32)).replace(day=1)
         for row in rows:
             when = row["date"].replace(day=1)
-            refund = row["amount"] > 0 and row["debt"]
+            refund = row["amount"] > 0 and row["debt"] and not pays_debt(row)
             if when in spent and (row["account_id"], row["key"]) not in regular and (row["amount"] < 0 or refund) \
                     and not any(close(-row["amount"], x) for x in known):
                 spent[when] -= row["amount"]

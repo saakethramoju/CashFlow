@@ -187,7 +187,8 @@ class Plaid(Plugin):
         new = 0
         for account, row_id in ids.items():
             new += self.db.save_transactions(row_id, [
-                (t["transaction_id"], t["date"], -t["amount"], t.get("merchant_name") or t["name"])
+                (t["transaction_id"], t["date"], -t["amount"], t.get("merchant_name") or t["name"],
+                 ((t.get("personal_finance_category") or {}).get("primary") or "").replace("_", " ").capitalize() or None)
                 for t in changed if t["account_id"] == account and not t["pending"]])
         self.db.write(*[("DELETE FROM transactions WHERE key = ?", t["transaction_id"]) for t in removed])
         self._save(connection | {"cursor": cursor or None})
